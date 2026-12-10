@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<title>Przegląd instalacji</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Przegląd">
+<meta name="theme-color" content="#1F3864">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header>
+  <button id="bBack" hidden aria-label="Wstecz">‹ Wstecz</button>
+  <h1 id="title">Przegląd instalacji</h1>
+  <button id="bMenu" hidden>Rzuty ▾</button>
+</header>
+<main>
+
+<section class="view on" id="vHome"><div class="pad">
+  <div class="row" style="margin-bottom:12px">
+    <button class="pri grow" id="bNewProj">+ Nowy przegląd</button>
+    <button id="bImport">Importuj paczkę</button>
+  </div>
+  <div id="projList"></div>
+  <div class="card" style="margin-top:18px">
+    <b>Ustawienia</b>
+    <label for="sInst">Rodzaje instalacji (jeden w wierszu)</label>
+    <textarea id="sInst" style="min-height:160px"></textarea>
+    <div class="row" style="margin-top:8px"><button class="grow sm" id="bInstDef">Przywróć domyślne</button></div>
+    <label for="sPx">Zmniejszanie zdjęć – dłuższy bok [px]</label>
+    <input id="sPx" type="number" inputmode="numeric" min="800" max="4000" step="100">
+    <label for="sPin">Rozmiar pinezek na rzucie</label>
+    <select id="sPin"><option value="22">małe</option><option value="30">normalne</option><option value="40">duże</option></select>
+    <div class="row" style="margin-top:12px">
+      <button id="bBibl" class="grow">Biblioteka opisów (<span id="biblCnt">0</span>)</button>
+      <button id="bSaveSet" class="pri">Zapisz</button>
+    </div>
+    <p class="muted small" id="storeInfo"></p>
+  </div>
+  <p class="muted small">Dane (rzuty, zdjęcia, opisy) są zapisane tylko na tym urządzeniu. Po każdym przeglądzie zrób <b>Eksport paczki</b> – to jednocześnie kopia zapasowa.</p>
+</div></section>
+
+<section class="view" id="vPlan">
+  <div id="stage"><div id="board"><img id="planImg" alt=""><div id="pins"></div></div></div>
+  <div id="noPlan" hidden><div class="card" style="max-width:420px;text-align:center">
+    <b>Brak rzutów w tym przeglądzie</b>
+    <p class="muted">Dodaj rzut kondygnacji z PDF projektu (każda strona = osobny rzut) albo ze zdjęcia/obrazu.</p>
+    <button class="pri" id="bAddPlan2">Dodaj rzut (PDF lub obraz)</button>
+    <p class="muted small">Możesz też dodawać usterki bez rzutu – przycisk „+ Bez rzutu” na liście.</p>
+  </div></div>
+  <div class="addhint" id="addHint" hidden><span id="addHintT"></span><button id="addHintX">Anuluj</button></div>
+  <div class="zoom" id="zoomBox"><button id="zIn" aria-label="Powiększ">+</button><button id="zOut" aria-label="Pomniejsz">−</button><button id="zFit" aria-label="Dopasuj" style="font-size:13px">cały</button></div>
+  <div class="bar">
+    <button id="bAdd">+ Usterka</button>
+    <button id="bToList">Lista (<span id="cnt">0</span>)</button>
+    <button id="bExport" class="pri">Eksport</button>
+  </div>
+</section>
+
+<section class="view" id="vList"><div class="pad">
+  <div class="row" style="margin-bottom:12px">
+    <button class="grow" id="bNoPlanItem">+ Bez rzutu</button>
+    <button class="grow" id="bPlans">Rzuty…</button>
+    <button class="pri grow" id="bExport2">Eksport paczki</button>
+  </div>
+  <div class="filters">
+    <input id="fQ" type="search" placeholder="Szukaj w opisach…">
+    <select id="fPlanSel"></select>
+    <select id="fKat"><option value="">Wszystkie kategorie</option><option>Krytyczna</option><option>Istotna</option><option>Drobna</option><option value="-">Bez kategorii</option></select>
+    <select id="fInst"></select>
+    <select id="fBrak"><option value="">Bez filtra braków</option><option value="foto">Bez zdjęcia</option><option value="opis">Bez opisu</option><option value="rzut">Bez pinezki</option></select>
+  </div>
+  <div class="row" style="margin-bottom:8px"><span class="muted small grow" id="fInfo"></span><button class="sm" id="bRenum">Przenumeruj 1…n</button></div>
+  <div id="itemList"></div>
+</div>
+  <div class="bar"><button id="bBackPlan">‹ Rzut</button><button id="bExport3" class="pri">Eksport</button></div>
+</section>
+
+<div class="sheet" id="sheet"><div class="in">
+  <div class="sh"><h3 id="shTitle">Usterka</h3><button class="pri" id="shDone">Gotowe</button></div>
+  <div class="photo" id="shPhoto">brak zdjęcia</div>
+  <div class="row" style="margin-top:8px">
+    <span class="filebtn"><button class="pri">Zrób zdjęcie</button><input type="file" id="fCam" accept="image/*" capture="environment"></span>
+    <span class="filebtn"><button>Z galerii</button><input type="file" id="fGal" accept="image/*"></span>
+  </div>
+  <div class="row" style="margin-top:8px" id="shPhotoTools" hidden>
+    <button class="grow sm" id="shDraw">Zaznacz na zdjęciu</button>
+    <button class="grow sm" id="shUndoDraw" hidden>Usuń oznaczenia</button>
+    <button class="sm dang" id="shDelPhoto">Usuń zdjęcie</button>
+  </div>
+  <label>Kategoria</label>
+  <div class="seg" id="shKat"><button class="k1" data-k="Krytyczna">Krytyczna</button><button class="k2" data-k="Istotna">Istotna</button><button class="k3" data-k="Drobna">Drobna</button></div>
+  <label for="shInst">Rodzaj instalacji</label>
+  <select id="shInst"></select>
+  <label for="shOpis">Opis usterki</label>
+  <textarea id="shOpis" placeholder="Opisz usterkę… (na iPhonie możesz dyktować – mikrofon na klawiaturze)"></textarea>
+  <div class="row" style="margin-top:8px"><button class="grow" id="shLibOpen">Z biblioteki…</button><button class="grow" id="shLibSave">Zapisz w bibliotece</button></div>
+  <div id="shLib" hidden><input id="shLibQ" placeholder="Szukaj w bibliotece…" style="margin-top:8px"><div class="lib" id="shLibList"></div></div>
+  <label>Położenie</label>
+  <div class="muted" id="shWhere"></div>
+  <div class="row" style="margin-top:8px"><button class="grow" id="shShow">Pokaż na rzucie</button><button class="grow" id="shMove">Przesuń / postaw pinezkę</button></div>
+  <div class="row" style="margin-top:26px"><button class="dang grow" id="shDel">Usuń usterkę</button></div>
+</div></div>
+
+<div class="dlg" id="dlg"><div class="in" id="dlgIn"></div></div>
+<div class="dlg" id="ask"><div class="in"><h3 id="askT"></h3><p class="muted" id="askM"></p><input id="askI"><div class="row" style="margin-top:14px"><button class="grow" id="askNo">Anuluj</button><button class="pri grow" id="askYes">OK</button></div></div></div>
+
+<div class="full" id="viewer"><div class="top"><button id="vwFit">Dopasuj</button><button id="vw100">100% (detale)</button><span class="grow"></span><button id="vwX">Zamknij</button></div><div class="area" id="vwArea"><img id="vwImg" alt=""></div></div>
+<div class="full" id="draw"><div class="top">
+  <button data-t="arrow" class="on">Strzałka</button><button data-t="circle">Okrąg</button><button data-t="free">Odręcznie</button>
+  <button id="drUndo">Cofnij</button><span class="grow"></span><button id="drX">Anuluj</button><button id="drOk" style="background:#2e7d32">Zapisz</button>
+</div><div class="area"><canvas id="drawCv"></canvas></div></div>
+
+<input type="file" id="fPlan" accept="application/pdf,image/*" hidden>
+<input type="file" id="fZip" accept=".zip,application/zip" hidden>
+<input type="file" id="fLib" accept=".tsv,.txt,text/plain,text/tab-separated-values" multiple hidden>
+</main>
+<div class="toast" id="toast"></div>
+
+<script src="vendor/jszip.min.js"></script>
+<script src="vendor/pdf.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
