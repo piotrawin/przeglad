@@ -122,7 +122,7 @@ async function renderHome() {
       return `<div class="card proj"><div class="grow" data-open="${esc(p.id)}"><b>${esc(p.name)}</b>
       <span class="muted">${counts[p.id] || 0} usterek · zmiana ${esc(fmtDate(p.updated))}</span><br>
       <span class="badge ${stale ? 'warn' : ''}">${p.lastExport ? (stale ? 'zmiany po eksporcie' : 'wyeksportowano ' + esc(fmtDate(p.lastExport))) : 'jeszcze nie eksportowano'}</span></div>
-      <button class="sm" data-ren="${esc(p.id)}">Nazwa</button><button class="sm ghost" data-del="${esc(p.id)}">Usuń</button></div>`;
+      <div class="row" style="flex-direction:column;gap:6px"><button class="sm" data-copy="${esc(p.id)}">Nowy z rzutów</button><div class="row" style="gap:6px"><button class="sm" data-ren="${esc(p.id)}">Nazwa</button><button class="sm ghost" data-del="${esc(p.id)}">Usuń</button></div></div></div>`;
     }).join('');
   }
   $('#sInst').value = SET.inst.join('\n');
@@ -139,7 +139,8 @@ async function storeInfo() {
   $('#storeInfo').textContent = t;
 }
 $('#projList').onclick = async e => {
-  const o = e.target.closest('[data-open]'), d = e.target.closest('[data-del]'), r = e.target.closest('[data-ren]');
+  const o = e.target.closest('[data-open]'), d = e.target.closest('[data-del]'), r = e.target.closest('[data-ren]'), cp = e.target.closest('[data-copy]');
+  if (cp) { copyFromPlans(cp.dataset.copy); return; }
   if (o) openProject(o.dataset.open);
   if (r) { const p = await get('projects', r.dataset.ren); const n = p && await ask('Nazwa przeglądu', { value: p.name }); if (n) { p.name = n; p.updated = Date.now(); await put('projects', p); renderHome(); } }
   if (d) {
@@ -148,6 +149,34 @@ $('#projList').onclick = async e => {
     await deleteProject(p.id); renderHome(); toast('Usunięto przegląd');
   }
 };
+// nowy przegląd z rzutami istniejącego (bez usterek) – np. kolejna wizyta na tym samym obiekcie
+async function copyFromPlans(srcId) {
+  const src = await get('projects', srcId); if (!src) return;
+  const pls = (await byProj('plans', srcId)).sort((a, b) => a.order - b.order);
+  if (!pls.length) { await info('Brak rzutów', 'Ten przegląd nie ma rzutów do skopiowania.'); return; }
+  const name = await ask('Nowy przegląd z rzutów', { msg: pls.length + ' rzut(y) z „' + src.name + '”. Usterki nie są kopiowane.', value: src.name.replace(/\s*\(import\)$/, '') + ' – ' + today() });
+  if (!name) return;
+  const p = { id: uid(), name, created: Date.now(), updated: Date.now(), lastExport: 0 };
+  dlg('<h3>Kopiowanie rzutów…</h3><div class="prog"><i id="pg"></i></div><p class="muted" id="pgT"></p>');
+  try {
+    for (const pl of pls) if (!await getBlob(pl.blobId)) throw new Error('uszkodzony rzut „' + pl.name + '” w przeglądzie źródłowym – usuń go tam i dodaj ponownie');
+    await put('projects', p);
+    let k = 0;
+    for (const pl of pls) {
+      k++; $('#pgT').textContent = 'Rzut ' + k + ' z ' + pls.length + ': ' + pl.name;
+      const b = await getBlob(pl.blobId);
+      await put('plans', { id: uid(), projectId: p.id, name: pl.name, blobId: await putBlob(b), w: pl.w, h: pl.h, order: pl.order });
+      $('#pg').style.width = (k / pls.length * 100) + '%';
+    }
+  } catch (err) {
+    try { await deleteProject(p.id); } catch (e2) {}
+    dlgClose(); await info('Nie udało się utworzyć przeglądu', err.message); return;
+  }
+  dlgClose(); askPersist();
+  openProject(p.id); toast('Gotowe – możesz zaczynać przegląd');
+}
+async function askPersist() { try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch (e) {} }
+
 async function deleteProject(pid) {
   for (const it of await byProj('items', pid)) { await delBlob(it.photo); await delBlob(it.photoOrig); await del('items', it.id); }
   for (const pl of await byProj('plans', pid)) { await delBlob(pl.blobId); await del('plans', pl.id); }
@@ -158,7 +187,7 @@ $('#bNewProj').onclick = async () => {
   if (!name) return;
   const p = { id: uid(), name, created: Date.now(), updated: Date.now(), lastExport: 0 };
   await put('projects', p);
-  try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch (e) {}
+  await askPersist();
   openProject(p.id);
 };
 $('#bInstDef').onclick = () => { $('#sInst').value = DEF_INST.join('\n'); };
@@ -297,9 +326,11 @@ function plansDialog() {
     <button class="sm" data-up="${i}" ${i ? '' : 'disabled'} aria-label="W górę">▲</button><button class="sm" data-dn="${i}" ${i < PLANS.length - 1 ? '' : 'disabled'} aria-label="W dół">▼</button>
     <button class="sm" data-ren="${esc(p.id)}">Nazwa</button><button class="sm" data-png="${esc(p.id)}">PNG</button><button class="sm dang" data-rm="${esc(p.id)}">Usuń</button></div>`).join('') || '<p class="muted">Brak rzutów.</p>'}</div>
     <p class="muted small">PNG = rzut z pinezkami do wysłania wykonawcy prosto z telefonu.</p>
+    ${PLANS.length ? '<button class="grow" id="dTpl" style="width:100%;margin-top:6px">Eksportuj jako szablon (same rzuty)</button>' : ''}
     <div class="row" style="margin-top:10px"><button class="pri grow" id="dAddPlan">Dodaj rzut (PDF lub obraz)</button><button id="dClose">Zamknij</button></div>`);
   $('#dClose').onclick = dlgClose;
   $('#dAddPlan').onclick = () => { dlgClose(); $('#fPlan').click(); };
+  if ($('#dTpl')) $('#dTpl').onclick = () => exportZip(true);
   $('#dlgIn').onclick = async e => {
     const t = e.target.closest('button'); if (!t) return; const d = t.dataset;
     if (d.go) { curPlan = PLANS.find(p => p.id === d.go); dlgClose(); showPlan(!!moveItem); if (moveItem) hint('Stuknij nowe miejsce pinezki'); }
@@ -613,9 +644,10 @@ $('#bRenum').onclick = async () => {
 $('#bNoPlanItem').onclick = async () => { const it = await newItem(null, 0, 0); await renderList(); openItem(it.id); };
 
 // ===================================================================== eksport paczki
-$('#bExport').onclick = $('#bExport2').onclick = $('#bExport3').onclick = () => exportZip();
-async function exportZip() {
+$('#bExport').onclick = $('#bExport2').onclick = $('#bExport3').onclick = () => exportZip(false);
+async function exportZip(szablon) {
   if (!ITEMS.length && !PLANS.length) { toast('Nic do eksportu'); return; }
+  const LIST = szablon ? [] : ITEMS;
   const noPhoto = ITEMS.filter(i => !i.photo).length, noOpis = ITEMS.filter(i => !(i.opis || '').trim()).length;
   dlg('<h3>Eksport paczki</h3><div class="prog"><i id="pg"></i></div><p class="muted" id="pgT">Przygotowanie…</p>');
   try {
@@ -626,8 +658,8 @@ async function exportZip() {
     const itRows = [['uid', 'nr', 'rzut', 'x', 'y', 'instalacja', 'kategoria', 'opis', 'zdjecie']];
     const jsonItems = [];
     let n = 0;
-    for (const it of ITEMS) {
-      n++; $('#pg').style.width = (n / ITEMS.length * 80) + '%'; $('#pgT').textContent = 'Usterka ' + n + ' z ' + ITEMS.length;
+    for (const it of LIST) {
+      n++; $('#pg').style.width = (n / LIST.length * 80) + '%'; $('#pgT').textContent = 'Usterka ' + n + ' z ' + LIST.length;
       let f = ''; if (it.photo) { const b = await getBlob(it.photo); if (b) { f = 'zdjecia/' + pad(it.nr) + '.jpg'; zip.file(f, b); } }
       const eu = it.exportUid || it.id;
       itRows.push([eu, it.nr, it.planId || '', it.planId ? clamp01(it.x).toFixed(5) : '', it.planId ? clamp01(it.y).toFixed(5) : '', it.inst, it.kat, it.opis, f]);
@@ -637,14 +669,16 @@ async function exportZip() {
     zip.file('rzuty.tsv', tsvFile(planRows));
     zip.file('biblioteka.tsv', tsvFile([['haslo', 'instalacja', 'kategoria', 'opis']].concat(SET.bibl.map(b => [b.skrot, b.inst, b.kat, b.opis]))));
     zip.file('instalacje.tsv', tsvFile([['instalacja']].concat(SET.inst.map(i => [i]))));
-    zip.file('przeglad.json', JSON.stringify({ format: 'przeglad-1', nazwa: P.name, utworzono: P.created, eksport: Date.now(),
+    zip.file('przeglad.json', JSON.stringify({ format: 'przeglad-1', szablon: !!szablon, nazwa: P.name, utworzono: P.created, eksport: Date.now(),
       rzuty: PLANS.map((p, i) => ({ id: p.id, nazwa: p.name, plik: 'rzuty/R' + (i + 1) + '.jpg', w: p.w, h: p.h })), uwagi: jsonItems }, null, 1));
     $('#pgT').textContent = 'Pakowanie…';
     const blob = await zip.generateAsync({ type: 'blob', compression: 'STORE', mimeType: 'application/zip' }, m => { $('#pg').style.width = (80 + m.percent * 0.2) + '%'; });
-    const name = 'Przeglad_' + safeName(P.name) + '_' + today() + '.zip';
+    const name = (szablon ? 'Szablon_' + safeName(P.name) : 'Przeglad_' + safeName(P.name) + '_' + today()) + '.zip';
     const warn = (noPhoto ? `<br>Usterki bez zdjęcia: ${noPhoto}.` : '') + (noOpis ? `<br>Usterki bez opisu: ${noOpis}.` : '');
     const proj = P;
-    await offerFile(blob, name, 'application/zip',
+    if (szablon) await offerFile(blob, name, 'application/zip',
+      `<b>${esc(name)}</b><br><span class="muted">Szablon: ${PLANS.length} rzutów, bez usterek</span><br><span class="muted small">Zapisz na iCloud Drive / Dysku Google. Na iPhonie/iPadzie: „Importuj paczkę” → wybierz ten plik → powstanie nowy przegląd z gotowymi rzutami.</span>`, null);
+    else await offerFile(blob, name, 'application/zip',
       `<b>${esc(name)}</b><br><span class="muted">${ITEMS.length} usterek · ${PLANS.length} rzutów</span><span class="muted small">${warn}</span><br><span class="muted small">Zapisz na Dysku Google / OneDrive albo wyślij AirDropem. W Excelu: START → „Wczytaj paczkę z aplikacji (ZIP)”.</span>`,
       async () => { proj.lastExport = Date.now(); await put('projects', proj); });
   } catch (err) { dlgClose(); await info('Eksport nie powiódł się', err.message); }
@@ -664,25 +698,38 @@ $('#fZip').onchange = async e => {
     // 1) sprawdź komplet plików, zanim cokolwiek zapiszemy
     for (const r of rz) if (!r.plik || !zip.file(String(r.plik))) throw new Error('w paczce brakuje pliku rzutu ' + r.plik);
     // 2) zapis – zawsze z NOWYMI identyfikatorami (oryginał z paczki zostaje w exportUid)
+    let pname = String(j.nazwa || 'Przegląd') + ' (import)';
+    if (j.szablon) {
+      dlgClose();
+      const n2 = await ask('Nowy przegląd z szablonu', { msg: rz.length + ' rzut(y) z szablonu „' + String(j.nazwa || '') + '”.', value: String(j.nazwa || 'Przegląd') + ' – ' + today() });
+      if (!n2) return;
+      pname = n2;
+      dlg('<h3>Import szablonu…</h3><div class="prog"><i id="pg"></i></div><p class="muted" id="pgT"></p>');
+    }
     pid = uid();
-    const p = { id: pid, name: String(j.nazwa || 'Przegląd') + ' (import)', created: num(j.utworzono, Date.now()), updated: Date.now(), lastExport: Date.now() };
+    const p = { id: pid, name: pname, created: Date.now(), updated: Date.now(), lastExport: j.szablon ? 0 : Date.now() };
     await put('projects', p);
     const map = {}; let k = 0;
     for (const r of rz) {
       k++; const b = await zip.file(String(r.plik)).async('blob');
       const pl = { id: uid(), projectId: pid, name: String(r.nazwa || 'Rzut ' + k), blobId: await putBlob(new Blob([b], { type: 'image/jpeg' })), w: num(r.w, 1000), h: num(r.h, 1000), order: k };
       await put('plans', pl); map[r.id] = pl.id;
+      $('#pgT').textContent = 'Rzut ' + k + ' z ' + rz.length; $('#pg').style.width = (k / Math.max(1, rz.length + uw.length) * 100) + '%';
     }
     let n = 0, noFile = 0;
     for (const u of uw) {
-      n++; $('#pg').style.width = (n / Math.max(1, uw.length) * 100) + '%'; $('#pgT').textContent = 'Usterka ' + n + ' z ' + uw.length;
+      n++; $('#pg').style.width = ((rz.length + n) / Math.max(1, rz.length + uw.length) * 100) + '%'; $('#pgT').textContent = 'Usterka ' + n + ' z ' + uw.length;
       let ph = null; const zf = u.zdjecie ? zip.file(String(u.zdjecie)) : null;
       if (zf) ph = await putBlob(new Blob([await zf.async('blob')], { type: 'image/jpeg' })); else if (u.zdjecie) noFile++;
       await put('items', { id: uid(), exportUid: String(u.uid || uid()), projectId: pid, nr: num(u.nr, n), planId: u.rzut ? map[u.rzut] || null : null,
         x: clamp01(u.x), y: clamp01(u.y), inst: String(u.instalacja || ''), kat: KATS.includes(u.kategoria) ? u.kategoria : String(u.kategoria || ''), opis: String(u.opis || ''), photo: ph, photoOrig: null, created: Date.now(), updated: Date.now() });
     }
     const bf = zip.file('biblioteka.tsv'); if (bf) mergeLib(parseTsv(await bf.async('string')).slice(1));
-    dlgClose(); await renderHome(); toast('Zaimportowano: ' + p.name + (noFile ? ' (brak ' + noFile + ' zdjęć w paczce)' : ''), 4000);
+    const inf = zip.file('instalacje.tsv');
+    if (inf) { const l = parseTsv(await inf.async('string')).slice(1).map(r => (r[0] || '').trim()).filter(Boolean); if (l.length) { SET.inst = [...new Set(SET.inst.concat(l))]; saveSet(); } }
+    dlgClose(); askPersist();
+    if (j.szablon) { await openProject(pid); toast('Przegląd gotowy – rzuty wczytane z szablonu', 3500); return; }
+    await renderHome(); toast('Zaimportowano: ' + p.name + (noFile ? ' (brak ' + noFile + ' zdjęć w paczce)' : ''), 4000);
   } catch (err) {
     if (pid) { try { await deleteProject(pid); } catch (e2) {} }
     dlgClose(); await info('Import nie powiódł się', err.message + (pid ? ' Częściowo wczytane dane zostały usunięte.' : ''));
