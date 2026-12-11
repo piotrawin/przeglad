@@ -88,3 +88,21 @@ main{flex:1;position:relative;overflow:hidden}
 .full img{max-width:100%;max-height:100%;display:block}.full .area.zoomed img{max-width:none;max-height:none}
 #drawCv{max-width:100%;max-height:100%;touch-action:none;background:#000}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+/* weryfikacja poprawek i zdjęcie kontekstowe */
+.badge.ver{background:#e9dcf5;color:#5a2390}
+.menu{display:flex;flex-direction:column;gap:8px}.menu button{text-align:left;padding:10px 14px;min-height:52px;display:flex;flex-direction:column;justify-content:center;align-items:flex-start}
+.pin.s1{background:#C00000}.pin.s2{background:#ED7D31}.pin.s3{background:#2E7D32}.pin.sN{background:#7030A0}
+.nr.s1{background:#C00000}.nr.s2{background:#ED7D31}.nr.s3{background:#2E7D32}.nr.sN{background:#7030A0}
+.seg .s1.on{background:#C00000;color:#fff}.seg .s2.on{background:#ED7D31;color:#fff}.seg .s3.on{background:#2E7D32;color:#fff}
+.photo.small{flex:1;aspect-ratio:4/3}.photo.tiny{width:64px;height:48px;flex:none;aspect-ratio:auto;border-radius:8px;font-size:11px}
+.ctx{margin-top:8px;flex-wrap:nowrap}
+#shMainWrap>summary{display:none;cursor:pointer;font-weight:700;color:var(--navy);padding:12px 0}
+#shMainWrap.ver>summary{display:block}
+.vstat{display:inline-block;font-size:12px;font-weight:700;padding:2px 8px;border-radius:20px;color:#fff;margin-left:4px}
+#shPrzed,#shPo{position:relative}#shPrzed::after,#shPo::after{position:absolute;left:6px;top:6px;background:rgba(0,0,0,.6);color:#fff;font-size:11px;font-weight:700;padding:2px 6px;border-radius:6px}
+#shPrzed::after{content:'PRZED'}#shPo::after{content:'PO'}
+/* tryby dodatkowe, PDF, AI */
+.seg.wrap{flex-wrap:wrap}.seg.wrap button{flex:1 1 40%;min-height:44px}
+input.big{font-size:20px;font-weight:700}
+.checks{display:flex;flex-direction:column;gap:6px;margin:6px 0}.checks label,.chk{display:flex;align-items:center;gap:10px;font-size:15px;margin:0}
+.checks input,.chk input{width:22px;height:22px;flex:none}

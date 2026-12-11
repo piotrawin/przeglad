@@ -1,0 +1,414 @@
+'use strict';
+// ======================================================================
+//  Raport PDF prosto z aplikacji, dane raportu, dane inspektora, opisy z AI
+// ======================================================================
+const loadScript = src => new Promise((res, rej) => { if (document.querySelector(`script[src="${src}"]`)) return res(); const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('brak pliku ' + src + ' – otwórz aplikację raz z internetem')); document.head.appendChild(s); });
+async function loadPdfLibs() { if (!window.PDFLib) await loadScript('vendor/pdf-lib.min.js'); if (!window.fontkit) await loadScript('vendor/fontkit.umd.min.js'); }
+const isoToPl = v => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v || '')); return m ? m[3] + '.' + m[2] + '.' + m[1] : String(v || ''); };
+const plToIso = v => { const m = /^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(String(v || '').trim()); return m ? m[3] + '-' + p2(m[2]) + '-' + p2(m[1]) : String(v || ''); };
+
+// ---------------------------------------------------------------- dane inspektora (wspólne dla wszystkich raportów)
+SET.insp = SET.insp || {};
+function inspDane() { const i = SET.insp || {}; const d = {}; for (const k of ['dInspektor', 'dUpr', 'dFirma', 'dMiejsc']) if (i[k]) d[k] = i[k]; return d; }
+$('#bInsp').onclick = () => inspDialog();
+async function inspDialog() {
+  const i = SET.insp; const lu = await blobUrl(SET.logo);
+  dlg(`<h3>Dane inspektora i logo</h3><p class="muted small">Trafiają na każdy raport PDF i do Excela (jeśli tam puste).</p>
+    <label>Imię i nazwisko</label><input id="iIm" value="${esc(i.dInspektor || '')}">
+    <label>Nr uprawnień budowlanych</label><input id="iUpr" value="${esc(i.dUpr || '')}">
+    <label>Firma / jednostka</label><textarea id="iFi" style="min-height:60px">${esc(i.dFirma || '')}</textarea>
+    <label>Miejscowość (do dat)</label><input id="iMi" value="${esc(i.dMiejsc || '')}">
+    <label>Logo (lewy górny róg strony tytułowej)</label>
+    <div class="row"><div class="photo tiny" id="iLogo" style="width:120px;height:60px;${lu ? `background-image:url('${lu}')` : ''}">${lu ? '' : 'brak'}</div>
+      <button class="sm" id="iLogoAdd">Wybierz…</button>${SET.logo ? '<button class="sm dang" id="iLogoDel">Usuń</button>' : ''}</div>
+    <div class="row" style="margin-top:14px"><button class="grow" id="dClose">Anuluj</button><button class="pri grow" id="iOk">Zapisz</button></div>`);
+  const read = () => { SET.insp = { dInspektor: $('#iIm').value.trim(), dUpr: $('#iUpr').value.trim(), dFirma: $('#iFi').value.trim(), dMiejsc: $('#iMi').value.trim() }; };
+  $('#dClose').onclick = dlgClose;
+  $('#iOk').onclick = () => { read(); saveSet(); dlgClose(); toast('Zapisano dane inspektora'); };
+  $('#iLogoAdd').onclick = () => { read(); pickImage(async f => { const { blob } = await shrink(f, 800, 0.9); const old = SET.logo; SET.logo = await putBlob(blob); saveSet(); await delBlob(old); inspDialog(); }); };
+  if ($('#iLogoDel')) $('#iLogoDel').onclick = async () => { read(); const old = SET.logo; SET.logo = null; saveSet(); await delBlob(old); inspDialog(); };
+}
+let pickCb = null;
+function pickImage(cb) { pickCb = cb; $('#fImg1').click(); }
+$('#fImg1').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; const cb = pickCb; pickCb = null; if (f && cb) { try { await cb(f); } catch (err) { info('Nie udało się wczytać obrazu', err.message); } } };
+
+// ---------------------------------------------------------------- dane raportu (per przegląd)
+const DANE_POLA = [
+  ['dNazwa', 'Tytuł raportu', 'text'], ['dNr', 'Numer raportu / protokołu', 'text'], ['dRew', 'Rewizja', 'text', ['usterki', 'weryfikacja']],
+  ['dDataPrz', 'Data przeglądu / odbioru / pomiarów', 'date'], ['dObiekt', 'Obiekt (nazwa)', 'text'], ['dAdres', 'Adres obiektu', 'text'],
+  ['dInwestor', 'Inwestor / Zamawiający', 'text'], ['dGW', 'Generalny wykonawca', 'text'], ['dWyk', 'Wykonawca robót elektrycznych', 'text'],
+  ['dUmowa', 'Nr umowy / zlecenia', 'text'], ['dZakres', 'Zakres', 'area'], ['dUczestnicy', 'Uczestnicy', 'area'],
+  ['dCel', 'Cel wizji lokalnej', 'area', ['wizja']], ['dKierownik', 'Kierownik robót / przedstawiciel wykonawcy (podpis)', 'text', ['zanikajace', 'pomiary']],
+  ['dMiernik', 'Miernik (typ)', 'text', ['pomiary']], ['dMiernikNr', 'Nr fabryczny miernika', 'text', ['pomiary']], ['dWzorc', 'Świadectwo wzorcowania (nr, data)', 'text', ['pomiary']],
+  ['dUklad', 'Układ sieci', 'text', ['pomiary']], ['dU0', 'Napięcie U0 [V] (do kryterium Zs)', 'num', ['pomiary']]];
+const danePola = typ => DANE_POLA.filter(p => !p[3] || p[3].includes(typ));
+$('#bDane').onclick = () => daneDialog();
+async function daneDialog() {
+  const d = P.dane || (P.dane = {}); const pu = await blobUrl(P.photoObj);
+  dlg(`<h3>Dane raportu</h3><p class="muted small">Strona tytułowa PDF (i Excela – wypełnia puste pola przy wczytaniu paczki). Puste pola pomijam.</p>
+    ${danePola(P.type).map(([k, l, t]) => `<label for="dd_${k}">${esc(l)}</label>${t === 'area' ? `<textarea id="dd_${k}" style="min-height:56px">${esc(d[k] || '')}</textarea>`
+      : `<input id="dd_${k}" ${t === 'date' ? 'type="date"' : t === 'num' ? 'inputmode="decimal"' : ''} value="${esc(t === 'date' ? plToIso(d[k] || '') : (d[k] || ''))}" placeholder="${esc(k === 'dNazwa' ? mode().title : k === 'dU0' ? '230' : k === 'dDataPrz' ? '' : '')}">`}`).join('')}
+    <label>Zdjęcie obiektu (strona tytułowa)</label>
+    <div class="row"><div class="photo tiny" style="width:120px;height:80px;${pu ? `background-image:url('${pu}')` : ''}">${pu ? '' : 'brak'}</div><button class="sm" id="ddFoto">Wybierz…</button>${P.photoObj ? '<button class="sm dang" id="ddFotoDel">Usuń</button>' : ''}</div>
+    <div class="row" style="margin-top:14px"><button class="grow" id="dClose">Anuluj</button><button class="pri grow" id="ddOk">Zapisz</button></div>`);
+  const read = () => { for (const [k, , t] of danePola(P.type)) { const v = $('#dd_' + k).value.trim(); if (v) d[k] = t === 'date' ? isoToPl(v) : v; else delete d[k]; } };
+  $('#dClose').onclick = dlgClose;
+  $('#ddOk').onclick = async () => { read(); await touch(); dlgClose(); toast('Zapisano dane raportu'); };
+  $('#ddFoto').onclick = () => { read(); pickImage(async f => { const { blob } = await shrink(f, 2000, 0.85); const old = P.photoObj; P.photoObj = await putBlob(blob); await touch(); await delBlob(old); daneDialog(); }); };
+  if ($('#ddFotoDel')) $('#ddFotoDel').onclick = async () => { read(); const old = P.photoObj; P.photoObj = null; await touch(); await delBlob(old); daneDialog(); };
+}
+
+// ---------------------------------------------------------------- menu eksportu
+async function exportMenu() {
+  if (!ITEMS.length && !PLANS.length) { toast('Nic do eksportu'); return; }
+  const a = await choose('Eksport', P.name, [
+    ['pdf', 'Raport PDF', 'gotowy raport z telefonu / iPada: strona tytułowa, zestawienie, rzuty z pinezkami, zdjęcia'],
+    ['zip', 'Paczka ZIP', isAlt() ? 'kopia zapasowa / przeniesienie na inne urządzenie' : 'do Excela (raport, pismo) i kopia zapasowa']]);
+  if (a === 'pdf') pdfDialog(); else if (a === 'zip') exportZip(false);
+}
+function pdfDialog() {
+  const o = Object.assign({ tyt: true, zest: true, rzuty: true, foto: true, kol: 2, jak: 'std' }, SET.pdf || {});
+  const verOrPom = isVer() || P.type === 'pomiary';
+  dlg(`<h3>Raport PDF</h3>
+    <div class="checks">
+      <label><input type="checkbox" id="pT" ${o.tyt ? 'checked' : ''}> Strona tytułowa</label>
+      <label><input type="checkbox" id="pZ" ${o.zest ? 'checked' : ''}> Zestawienie (tabela)</label>
+      <label><input type="checkbox" id="pR" ${o.rzuty ? 'checked' : ''}> Rzuty z pinezkami</label>
+      <label><input type="checkbox" id="pF" ${o.foto ? 'checked' : ''}> Dokumentacja fotograficzna${P.type === 'pomiary' ? ' (tylko pomiary ze zdjęciem)' : ''}</label>
+    </div>
+    ${verOrPom ? '' : `<label>Układ zdjęć</label><div class="seg" id="pK"><button data-k="2" class="${o.kol == 2 ? 'on' : ''}">2 w wierszu (6 na stronę)</button><button data-k="1" class="${o.kol == 1 ? 'on' : ''}">1 w wierszu – duże</button></div>`}
+    <label>Jakość zdjęć</label><div class="seg" id="pJ"><button data-j="std" class="${o.jak === 'std' ? 'on' : ''}">Standard (mniejszy plik)</button><button data-j="max" class="${o.jak === 'max' ? 'on' : ''}">Wysoka</button></div>
+    <p class="muted small">Dane na stronę tytułową: przycisk „Dane raportu…” na liście, a imię, uprawnienia i logo – na ekranie głównym.</p>
+    <div class="row" style="margin-top:14px"><button class="grow" id="dClose">Anuluj</button><button class="pri grow" id="pGo">Utwórz PDF</button></div>`);
+  $('#dClose').onclick = dlgClose;
+  $('#dlgIn').onclick = e => { const b = e.target.closest('#pK button, #pJ button'); if (!b) return; b.parentNode.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); };
+  $('#pGo').onclick = () => {
+    const k = document.querySelector('#pK .on'), j = document.querySelector('#pJ .on');
+    SET.pdf = { tyt: $('#pT').checked, zest: $('#pZ').checked, rzuty: $('#pR').checked, foto: $('#pF').checked, kol: k ? +k.dataset.k : 2, jak: j ? j.dataset.j : 'std' }; saveSet();
+    makePdf(SET.pdf);
+  };
+}
+
+// ---------------------------------------------------------------- generator PDF
+const A4 = [595.28, 841.89], MG = 34;
+const hexRgb = h => { let x = String(h).replace('#', ''); if (x.length === 3) x = x.split('').map(c => c + c).join(''); const n = parseInt(x, 16); return PDFLib.rgb((n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255); };
+const clean = t => String(t ?? '').replace(/\r/g, '').replace(/\t/g, ' ').replace(/[\u0000-\u0009\u000B-\u001F​-‏﻿]/g, '');
+const NAVY = '#1F3864', GRAY = '#7F7F7F', LINE = '#BFBFBF';
+class PB {
+  constructor(doc, fr, fb) { this.doc = doc; this.fr = fr; this.fb = fb; this.pages = []; this.y = 0; }
+  add(land) { const sz = land ? [A4[1], A4[0]] : A4; this.page = this.doc.addPage(sz); this.pw = sz[0]; this.ph = sz[1]; this.cw = this.pw - 2 * MG; this.y = MG + 20; this.pages.push(this.page); return this.page; }
+  get bottom() { return this.ph - MG - 16; }
+  fits(h) { return this.y + h <= this.bottom; }
+  need(h) { if (!this.fits(h)) { this.add(); return true; } return false; }
+  font(b) { return b ? this.fb : this.fr; }
+  w(t, s, b) { return this.font(b).widthOfTextAtSize(clean(t), s); }
+  wrap(t, s, maxW, b) {
+    const out = [];
+    for (const para of clean(t).split('\n')) {
+      let line = '';
+      for (let word of para.split(' ')) {
+        while (this.w(word, s, b) > maxW && word.length > 1) {          // bardzo długie słowo – tniemy
+          let k = word.length; while (k > 1 && this.w(word.slice(0, k), s, b) > maxW) k--;
+          if (line) { out.push(line); line = ''; } out.push(word.slice(0, k)); word = word.slice(k);
+        }
+        const tryL = line ? line + ' ' + word : word;
+        if (this.w(tryL, s, b) <= maxW) line = tryL; else { out.push(line); line = word; }
+      }
+      out.push(line);
+    }
+    return out;
+  }
+  text(t, x, y, { s = 10, b = false, c = '#000', al = 'l', w = 0 } = {}) {
+    t = clean(t); if (!t) return;
+    let xx = x; if (al !== 'l') { const tw = this.w(t, s, b); xx = al === 'c' ? x + (w - tw) / 2 : x + w - tw; }
+    this.page.drawText(t, { x: xx, y: this.ph - y - s * 0.8, size: s, font: this.font(b), color: hexRgb(c) });
+  }
+  para(t, x, y, w, o = {}) { const s = o.s || 10, lh = s * (o.lh || 1.2), ls = this.wrap(t, s, w, o.b); const lim = o.max ? Math.max(1, Math.floor(o.max / lh + 0.01)) : ls.length;
+    ls.slice(0, lim).forEach((l, i) => this.text(i === lim - 1 && ls.length > lim ? l.replace(/.{0,2}$/, '…') : l, x, y + i * lh, Object.assign({}, o, { s }))); return Math.min(ls.length, lim) * lh; }
+  paraH(t, w, o = {}) { const s = o.s || 10; return this.wrap(t, s, w, o.b).length * s * (o.lh || 1.2); }
+  rect(x, y, w, h, { f = null, st = null, lw = 0.6 } = {}) { this.page.drawRectangle({ x, y: this.ph - y - h, width: w, height: h, color: f ? hexRgb(f) : undefined, borderColor: st ? hexRgb(st) : undefined, borderWidth: st ? lw : 0 }); }
+  line(x1, y1, x2, y2, c = LINE, lw = 0.6) { this.page.drawLine({ start: { x: x1, y: this.ph - y1 }, end: { x: x2, y: this.ph - y2 }, thickness: lw, color: hexRgb(c) }); }
+  img(im, x, y, w, h) { if (!im) return; const k = Math.min(w / im.width, h / im.height), iw = im.width * k, ih = im.height * k; this.page.drawImage(im, { x: x + (w - iw) / 2, y: this.ph - y - (h + ih) / 2, width: iw, height: ih }); return { x: x + (w - iw) / 2, y: y + (h - ih) / 2, w: iw, h: ih }; }
+  dot(x, y, r, col, label) {
+    this.page.drawCircle({ x, y: this.ph - y, size: r, color: hexRgb(col[0]), borderColor: hexRgb('#FFFFFF'), borderWidth: Math.max(0.6, r / 7) });
+    if (label) { const s = r * (String(label).length > 2 ? 0.95 : 1.15); this.text(label, x - r, y - s * 0.42, { s, b: true, c: col[1] || '#fff', al: 'c', w: 2 * r }); }
+  }
+  h1(t) { this.need(34); this.rect(MG, this.y, this.cw, 22, { f: NAVY }); this.text(t, MG + 8, this.y + 5.5, { s: 12, b: true, c: '#fff' }); this.y += 30; }
+}
+function colTxt(col) { return col ? col : [NAVY, '#fff']; }
+async function makePdf(o) {
+  dlg('<h3>Tworzenie raportu PDF…</h3><div class="prog"><i id="pg"></i></div><p class="muted" id="pgT">Ładowanie…</p>');
+  const prog = (t, f) => { const a = $('#pgT'), b = $('#pg'); if (a) a.textContent = t; if (b && f != null) b.style.width = Math.round(f * 100) + '%'; };
+  try {
+    await loadPdfLibs();
+    const fetchBuf = async u => { const r = await fetch(u); if (!r.ok) throw new Error('brak czcionki ' + u + ' – otwórz aplikację raz z internetem'); return r.arrayBuffer(); };
+    const doc = await PDFLib.PDFDocument.create(); doc.registerFontkit(window.fontkit);
+    const fr = await doc.embedFont(await fetchBuf('fonts/Carlito-Regular.ttf'), { subset: true });
+    const fb = await doc.embedFont(await fetchBuf('fonts/Carlito-Bold.ttf'), { subset: true });
+    const R = new PB(doc, fr, fb);
+    const D = Object.assign({}, inspDane(), P.dane || {}), M = mode(), typ = P.type || 'usterki';
+    const title = D.dNazwa || M.title;
+    doc.setTitle(title + (D.dObiekt ? ' – ' + D.dObiekt : '')); doc.setAuthor(D.dInspektor || ''); doc.setCreator('Przegląd – aplikacja inspektora'); doc.setProducer('pdf-lib');
+    const cache = new Map();
+    const emb = async (id, max) => {
+      if (!id) return null; const key = id + '|' + max; if (cache.has(key)) return cache.get(key);
+      let b = await getBlob(id); if (!b) return null; let im = null;
+      if (max && o.jak !== 'max') b = (await shrink(b, max, 0.8)).blob;
+      try { im = await doc.embedJpg(new Uint8Array(await b.arrayBuffer())); } catch (e) { const s2 = await shrink(b, 3000, 0.85); im = await doc.embedJpg(new Uint8Array(await s2.blob.arrayBuffer())); }
+      cache.set(key, im); return im;
+    };
+    const items = ITEMS.slice().sort((a, b) => num(a.nr, 0) - num(b.nr, 0));
+    const plName = it => { const p = PLANS.find(x => x.id === it.planId); return p ? p.name : '—'; };
+    const dPrz = D.dDataPrz || isoToPl(new Date(P.created).toISOString().slice(0, 10));
+    const legend = typ === 'usterki' ? KATS.map(k => [k, KCOL[k]]) : typ === 'weryfikacja' ? ['Otwarta', 'Częściowo', 'Usunięta', 'Nowa'].map(k => [k, SCOL[k]]) : M.res.map(r => [r[0], [r[1], '#fff']]);
+    const resTxt = it => typ === 'usterki' ? (it.kat || '') : typ === 'weryfikacja' ? statOf(it) : resOf(it);
+    const counts = () => { const c = {}; for (const it of items) { const r = resTxt(it) || (typ === 'usterki' ? 'bez kategorii' : 'bez oceny'); c[r] = (c[r] || 0) + 1; } return c; };
+
+    // ---------- strona tytułowa
+    if (o.tyt) {
+      prog('Strona tytułowa', 0.02); R.add(); let y = MG;
+      const logo = await emb(SET.logo, 800);
+      if (logo) R.img(logo, MG, y, 150, 58);
+      if (D.dFirma) { const ls = R.wrap(D.dFirma, 9.5, 230); ls.forEach((l, i) => R.text(l, MG + R.cw - 230, y + i * 11.5, { s: 9.5, c: '#404040', al: 'r', w: 230 })); }
+      y += 78;
+      const tl = R.wrap(title, 20, R.cw - 40, true);
+      tl.forEach((l, i) => R.text(l, MG, y + i * 23, { s: 20, b: true, c: NAVY, al: 'c', w: R.cw }));
+      y += tl.length * 23 + 6;
+      const sub = [D.dNr ? (typ === 'zanikajace' || typ === 'pomiary' ? 'Protokół nr ' : 'Raport nr ') + D.dNr : '', isVer() ? 'rewizja ' + p2(num(D.dRew || P.rew, 1)) : D.dRew && D.dRew !== '00' ? 'rew. ' + D.dRew : '', 'data: ' + dPrz].filter(Boolean).join('   ·   ');
+      R.text(sub, MG, y, { s: 11, c: '#404040', al: 'c', w: R.cw }); y += 24;
+      const ph = await emb(P.photoObj, 1600);
+      if (ph) { const r = R.img(ph, MG, y, R.cw, 235); R.rect(r.x, r.y, r.w, r.h, { st: LINE }); y += 245; }
+      const rows = danePola(typ).filter(([k]) => !['dNazwa', 'dNr', 'dRew', 'dU0'].includes(k) && D[k]).map(([k, l]) => [l, k === 'dU0' ? D[k] + ' V' : D[k]]);
+      if (D.dInspektor) rows.push(['Inspektor nadzoru', D.dInspektor + (D.dUpr ? ', upr. bud. nr ' + D.dUpr : '')]);
+      const lw = 165, vw = R.cw - lw;
+      for (const [l, v] of rows) {
+        const h = Math.max(18, R.paraH(v, vw - 12, { s: 10 }) + 7, R.paraH(l, lw - 10, { s: 9.5, b: true }) + 7);
+        if (y + h > R.bottom - 120) break;
+        R.rect(MG, y, lw, h, { f: '#F2F2F2', st: LINE }); R.rect(MG + lw, y, vw, h, { st: LINE });
+        R.para(l, MG + 6, y + 4, lw - 10, { s: 9.5, b: true, c: '#404040' }); R.para(v, MG + lw + 6, y + 4, vw - 12, { s: 10 }); y += h;
+      }
+      // podsumowanie
+      y += 12; R.text('PODSUMOWANIE', MG, y, { s: 10.5, b: true, c: NAVY }); y += 16;
+      const c = counts(); let x = MG;
+      const chips = legend.map(([k, col]) => [k, col, c[k] || 0]).concat(Object.keys(c).filter(k => !legend.find(l => l[0] === k)).map(k => [k, ['#D9D9D9', '#000'], c[k]]));
+      for (const [k, col, n] of chips) { const t = k + ': ' + n, w = R.w(t, 10, true) + 16; if (x + w > MG + R.cw) { x = MG; y += 22; } R.rect(x, y, w, 17, { f: col[0] }); R.text(t, x + 8, y + 3.5, { s: 10, b: true, c: col[1] }); x += w + 6; }
+      y += 24; R.text('Razem: ' + items.length + ' ' + M.items + (PLANS.length ? '  ·  rzutów: ' + PLANS.length : ''), MG, y, { s: 10, c: '#404040' }); y += 14;
+      if (isVer()) {
+        const base = items.filter(i => i.origin !== 'nowa'), us = base.filter(i => statOf(i) === 'Usunięta').length;
+        R.para('Usunięto ' + us + ' z ' + base.length + ' usterek' + (base.length ? ' (' + Math.round(us / base.length * 100) + ' %)' : '') + '. Częściowo: ' + c['Częściowo'] + ', nieusunięte: ' + (c['Otwarta'] || 0) + ', nowe stwierdzone podczas weryfikacji: ' + (c['Nowa'] || 0) + '.', MG, y, R.cw, { s: 10, b: true, c: '#2E7D32' });
+      }
+      if (typ === 'pomiary') { const neg = c['Negatywny'] || 0; R.para(neg ? 'Wynik negatywny: ' + neg + ' – szczegóły w zestawieniu.' : (c['Pozytywny'] ? 'Wszystkie ocenione pomiary z wynikiem pozytywnym.' : ''), MG, y, R.cw, { s: 10, b: true, c: neg ? '#C00000' : '#2E7D32' }); }
+      // podpisy
+      const sy = R.bottom - 62, sig = (x, w, lab, name) => { R.line(x, sy + 34, x + w, sy + 34, '#808080', 0.6); R.text(lab, x, sy + 38, { s: 8.5, c: GRAY }); if (name) R.text(name, x, sy + 48, { s: 9.5 }); };
+      R.text((D.dMiejsc ? D.dMiejsc + ', ' : '') + 'dnia ' + isoToPl(today()), MG, sy, { s: 9.5, c: '#404040' });
+      if (typ === 'zanikajace' || typ === 'pomiary') { const w = (R.cw - 40) / 2; sig(MG, w, 'Inspektor nadzoru (podpis)', D.dInspektor); sig(MG + w + 40, w, typ === 'pomiary' ? 'Wykonujący pomiary / kierownik robót (podpis)' : 'Kierownik robót / przedstawiciel wykonawcy (podpis)', D.dKierownik); }
+      else sig(MG + R.cw - 230, 230, 'Inspektor nadzoru (podpis)', D.dInspektor);
+    }
+
+    // ---------- zestawienie
+    if (o.zest && items.length) {
+      prog('Zestawienie', 0.06); R.add();
+      R.h1({ usterki: 'ZESTAWIENIE UWAG', weryfikacja: 'ZESTAWIENIE USTEREK – STAN PO WERYFIKACJI', zanikajace: 'WYKAZ ODBIERANYCH ROBÓT', pomiary: 'WYNIKI POMIARÓW', wizja: 'ZESTAWIENIE ELEMENTÓW' }[typ]);
+      if (typ === 'pomiary') {
+        const inf = [D.dMiernik ? 'Miernik: ' + D.dMiernik + (D.dMiernikNr ? ', nr ' + D.dMiernikNr : '') : '', D.dWzorc ? 'Świadectwo wzorcowania: ' + D.dWzorc : '', D.dUklad ? 'Układ sieci: ' + D.dUklad : '', 'U0 = ' + (D.dU0 || '230') + ' V'].filter(Boolean).join('   ·   ');
+        R.y += R.para(inf, MG, R.y, R.cw, { s: 9.5, c: '#404040' }) + 6;
+      }
+      if (typ === 'wizja') {
+        const g = new Map();
+        for (const it of items) { const f = it.f || {}; const k = (f.element || '—') + '\u0001' + (f.stan || 'bez oceny') + '\u0001' + (f.jm || 'szt.'); g.set(k, (g.get(k) || 0) + (Number.isFinite(pnum(f.ilosc)) ? pnum(f.ilosc) : 1)); }
+        const rows = [...g.entries()].sort((a, b) => a[0].localeCompare(b[0], 'pl')).map(([k, n]) => { const [el, st, jm] = k.split('\u0001'); const e = WIZ_RES.find(r => r[0] === st); return { c: [el, st, fnum(n) + ' ' + jm], fill: [null, e ? e[1] : null, null], col: [null, e ? '#fff' : null, null] }; });
+        R.text('Podsumowanie ilościowe', MG, R.y, { s: 10.5, b: true, c: NAVY }); R.y += 15;
+        pdfTable(R, [{ h: 'Element', w: 0.55 }, { h: 'Stan', w: 0.25, al: 'c' }, { h: 'Ilość', w: 0.2, al: 'c' }], rows);
+        R.y += 12; R.need(60); R.text('Wykaz szczegółowy', MG, R.y, { s: 10.5, b: true, c: NAVY }); R.y += 15;
+      }
+      const C = {
+        usterki: [{ h: 'Nr', w: 0.06, al: 'c' }, { h: 'Rodzaj instalacji', w: 0.2 }, { h: 'Opis usterki', w: 0.5 }, { h: 'Kategoria', w: 0.11, al: 'c' }, { h: 'Rzut', w: 0.13 }],
+        weryfikacja: [{ h: 'Nr', w: 0.06, al: 'c' }, { h: 'Instalacja', w: 0.16 }, { h: 'Opis usterki', w: 0.38 }, { h: 'Status', w: 0.11, al: 'c' }, { h: 'Weryfikacja – data, notatka', w: 0.29 }],
+        zanikajace: [{ h: 'Lp.', w: 0.06, al: 'c' }, { h: 'Roboty / element', w: 0.24 }, { h: 'Zakres, uwagi', w: 0.38 }, { h: 'Lokalizacja', w: 0.15 }, { h: 'Wynik', w: 0.17, al: 'c' }],
+        pomiary: [{ h: 'Nr', w: 0.05, al: 'c' }, { h: 'Rodzaj pomiaru', w: 0.22 }, { h: 'Obwód / miejsce', w: 0.25 }, { h: 'Wynik', w: 0.12, al: 'c' }, { h: 'Kryterium', w: 0.14, al: 'c' }, { h: 'Ocena', w: 0.11, al: 'c' }, { h: 'Rzut', w: 0.11 }],
+        wizja: [{ h: 'Nr', w: 0.06, al: 'c' }, { h: 'Element', w: 0.2 }, { h: 'Ilość', w: 0.09, al: 'c' }, { h: 'Stan', w: 0.13, al: 'c' }, { h: 'Opis stanu, ustalenia', w: 0.38 }, { h: 'Rzut', w: 0.14 }] }[typ];
+      const rows = items.map(it => {
+        const f = it.f || {}, col = colTxt(resCol(it)), r = resTxt(it), fill = r ? col[0] : null, fc = r ? col[1] : null;
+        if (typ === 'usterki') return { c: [it.nr, it.inst, it.opis, it.kat, plName(it)], fill: [null, null, null, fill, null], col: [null, null, null, fc, null] };
+        if (typ === 'weryfikacja') { const sd = it.statusDate ? isoToPl(new Date(it.statusDate).toISOString().slice(0, 10)) : ''; return { c: [it.nr, it.inst, it.opis, r, it.origin === 'nowa' ? 'stwierdzona podczas weryfikacji' : [sd, it.note].filter(Boolean).join(' – ')], fill: [fill, null, null, fill, null], col: [fc, null, null, fc, null] }; }
+        if (typ === 'zanikajace') return { c: [it.nr, [f.element, it.inst].filter(Boolean).join('\n'), it.opis, plName(it), r], fill: [null, null, null, null, fill], col: [null, null, null, null, fc] };
+        if (typ === 'pomiary') return { c: [it.nr, f.typ || '', [f.obwod, f.zab ? 'zab. ' + f.zab : ''].filter(Boolean).join(', ') + (it.opis ? '\n' + it.opis : ''), pomVal(f), kryterium(f), r, plName(it)], fill: [null, null, null, null, null, fill, null], col: [null, null, null, null, null, fc, null] };
+        return { c: [it.nr, f.element || '', f.ilosc ? fnum(f.ilosc) + ' ' + (f.jm || 'szt.') : '', r, it.opis, plName(it)], fill: [null, null, null, fill, null, null], col: [null, null, null, fc, null, null] };
+      });
+      pdfTable(R, C, rows);
+    }
+
+    // ---------- rzuty z pinezkami
+    if (o.rzuty) {
+      const pls = PLANS.filter(pl => items.some(i => i.planId === pl.id));
+      let k = 0;
+      for (const pl of pls) {
+        k++; prog('Rzut ' + k + ' z ' + pls.length, 0.1 + 0.2 * k / pls.length);
+        const im = await emb(pl.blobId, 3000); if (!im) continue;
+        R.add(pl.w > pl.h * 1.1);
+        R.h1('RZUT: ' + pl.name);
+        const top = R.y, avH = R.bottom - top - 22;
+        const r = R.img(im, MG, top, R.cw, avH); R.rect(r.x, r.y, r.w, r.h, { st: LINE });
+        const rad = Math.max(5.5, Math.min(9, r.w / 70));
+        for (const it of items.filter(i => i.planId === pl.id)) R.dot(r.x + clamp01(it.x) * r.w, r.y + clamp01(it.y) * r.h, rad, colTxt(resCol(it)), String(num(it.nr, 0)));
+        let x = MG; const ly = R.bottom - 12;
+        for (const [l, col] of legend) { R.dot(x + 5, ly + 5, 5, col, ''); R.text(l, x + 14, ly + 0.5, { s: 9 }); x += R.w(l, 9) + 30; }
+      }
+    }
+
+    // ---------- dokumentacja fotograficzna
+    if (o.foto && items.length) {
+      const list = typ === 'pomiary' ? items.filter(i => i.photo || i.photo2) : items;
+      if (list.length) {
+        R.add(); R.h1('DOKUMENTACJA FOTOGRAFICZNA');
+        const ver = isVer(), cols = ver ? 1 : typ === 'pomiary' ? 2 : (o.kol || 2), gap = 12;
+        const cw = (R.cw - gap * (cols - 1)) / cols, phH = ver ? (cw / 2 - 4) * 0.75 : cols === 1 ? Math.min(330, cw * 0.62) : cw * 0.72;
+        const card = it => {
+          const f = it.f || {}, col = colTxt(resCol(it)), r = resTxt(it);
+          let head = num(it.nr, 0) + '  ·  ', lines = [];
+          if (typ === 'usterki') { head += it.inst || 'instalacja – nie wybrano'; lines = [[it.opis || '(brak opisu)', false]]; }
+          else if (ver) { head += it.inst || ''; lines = [[it.opis || '(brak opisu)', false], [(it.origin === 'nowa' ? 'Nowa – stwierdzona podczas weryfikacji' : 'Weryfikacja' + (it.statusDate ? ' ' + isoToPl(new Date(it.statusDate).toISOString().slice(0, 10)) : '') + ': ' + r.toLowerCase()) + (it.note ? ' – ' + it.note : ''), true]]; }
+          else if (typ === 'zanikajace') { head += f.element || 'roboty'; lines = [[it.opis || '', false], [(it.inst ? it.inst + '  ·  ' : '') + 'Wynik: ' + (r || '—') + (f.resData ? ' (' + isoToPl(new Date(f.resData).toISOString().slice(0, 10)) + ')' : ''), true]]; }
+          else if (typ === 'pomiary') { head += f.typ || 'pomiar'; lines = [[(f.obwod || '') + (f.zab ? ', zab. ' + f.zab : ''), false], [(pomVal(f) || 'brak wartości') + (kryterium(f) ? '  (kryterium ' + kryterium(f) + ')' : '') + (r ? '  –  ' + r : ''), true], [it.opis || '', false]]; }
+          else { head += (f.element || 'element') + (f.ilosc ? ' – ' + fnum(f.ilosc) + ' ' + (f.jm || 'szt.') : ''); lines = [[(r ? 'Stan: ' + r : 'Stan: nie oceniono') + (it.inst ? '  ·  ' + it.inst : ''), true], [it.opis || '', false]]; }
+          lines.push(['Rzut: ' + plName(it), false, 8.5, GRAY]);
+          const photos = ver ? [[it.photo, 'PRZED', 1], [it.photoPo, 'PO', 1]] : [[it.photo, '', it.photo2 ? 0.62 : 1]].concat(it.photo2 ? [[it.photo2, 'kontekst', 0.38]] : []);
+          const tw = cw - 8, th = lines.filter(l => l[0]).reduce((s, l) => s + R.paraH(l[0], tw, { s: l[2] || 9.5, b: l[1] }) + 2, 0);
+          return { it, head, col, r, lines, photos, h: 16 + 4 + (it.photo || it.photo2 || it.photoPo || ver ? phH + 6 : 0) + th + 6 };
+        };
+        const drawCard = async (cd, x, y) => {
+          R.rect(x, y, cw, cd.h, { st: LINE }); R.rect(x, y, cw, 16, { f: cd.col[0] });
+          const rt = typ === 'usterki' ? (cd.r || '') : cd.r || ''; const rw = rt ? R.w(rt, 9, true) + 8 : 0;
+          const hl = R.wrap(cd.head, 9.5, cw - 18 - rw, true); R.text(hl[0] + (hl.length > 1 ? '…' : ''), x + 5, y + 3.2, { s: 9.5, b: true, c: cd.col[1] }); if (rt) R.text(rt, x, y + 3.5, { s: 9, b: true, c: cd.col[1], al: 'r', w: cw - 5 });
+          let yy = y + 20;
+          if (cd.it.photo || cd.it.photo2 || cd.it.photoPo || ver) {
+            let xx = x + 4; const aw = cw - 8 - 4 * (cd.photos.length - 1);
+            for (const [id, lab, wt] of cd.photos) {
+              const pw = aw * wt / cd.photos.reduce((s, p) => s + p[2], 0), im = await emb(id, 1400);
+              let ir = { x: xx, y: yy };
+              if (im) ir = R.img(im, xx, yy, pw, phH); else { R.rect(xx, yy, pw, phH, { f: '#F2F2F2' }); R.text(id ? 'brak pliku' : (lab === 'PO' ? 'brak zdjęcia PO' : 'brak zdjęcia'), xx, yy + phH / 2 - 5, { s: 9, c: GRAY, al: 'c', w: pw }); }
+              if (lab) { const lw2 = R.w(lab, 8, true) + 8; R.rect(ir.x, ir.y, lw2, 12, { f: lab === 'PO' ? '#2E7D32' : '#404040' }); R.text(lab, ir.x + 4, ir.y + 2, { s: 8, b: true, c: '#fff' }); }
+              xx += pw + 4;
+            }
+            yy += phH + 6;
+          }
+          for (const [t, b, s, c] of cd.lines) if (t) yy += R.para(t, x + 4, yy, cw - 8, { s: s || 9.5, b, c: c || '#000', max: y + cd.h - yy - 3 }) + 2;
+        };
+        let k = 0;
+        for (let i = 0; i < list.length; i += cols) {
+          const row = list.slice(i, i + cols).map(card);
+          const maxH = R.bottom - (MG + 20);
+          for (const cd of row) cd.h = Math.min(cd.h, maxH);
+          const h = Math.max(...row.map(c => c.h));
+          if (!R.fits(h)) R.add();
+          for (let j = 0; j < row.length; j++) { k++; prog('Zdjęcia ' + k + ' z ' + list.length, 0.3 + 0.65 * k / list.length); await drawCard(row[j], MG + j * (cw + gap), R.y); }
+          R.y += h + gap;
+        }
+      }
+    }
+
+    // ---------- nagłówki i stopki
+    const n = R.pages.length, hdr = title + (D.dObiekt ? '  –  ' + D.dObiekt : '');
+    R.pages.forEach((pg, i) => {
+      R.page = pg; R.pw = pg.getWidth(); R.ph = pg.getHeight(); const cw = R.pw - 2 * MG;
+      if (!(o.tyt && i === 0)) { R.text(R.wrap(hdr, 8.5, cw - 120)[0], MG, MG - 14, { s: 8.5, c: GRAY }); R.text((D.dNr ? 'nr ' + D.dNr + '  ·  ' : '') + dPrz, MG, MG - 14, { s: 8.5, c: GRAY, al: 'r', w: cw }); R.line(MG, MG - 3, MG + cw, MG - 3); }
+      R.line(MG, R.ph - MG - 8, MG + cw, R.ph - MG - 8);
+      R.text(D.dInspektor ? 'Sporządził: ' + D.dInspektor : '', MG, R.ph - MG - 4, { s: 8, c: GRAY });
+      R.text('Strona ' + (i + 1) + ' z ' + n, MG, R.ph - MG - 4, { s: 8, c: GRAY, al: 'r', w: cw });
+    });
+    prog('Zapisywanie pliku…', 0.98);
+    const bytes = await doc.save();
+    const blob = new Blob([bytes], { type: 'application/pdf' });
+    const name = safeName((typ === 'zanikajace' ? 'Protokol_odbioru_' : typ === 'pomiary' ? 'Pomiary_' : typ === 'wizja' ? 'Wizja_lokalna_' : isVer() ? 'Weryfikacja_' : 'Raport_') + (D.dObiekt || P.name)) + '_' + today() + '.pdf';
+    await offerFile(blob, name, 'application/pdf', `<b>${esc(name)}</b><br><span class="muted">${n} stron · ${items.length} ${esc(M.items)}</span>`, null);
+  } catch (err) { console.error(err); dlgClose(); await info('Nie udało się utworzyć PDF', err.message || String(err)); }
+}
+// tabela z zawijaniem tekstu i powtarzanym nagłówkiem
+function pdfTable(R, cols, rows) {
+  const W = cols.map(c => c.w * R.cw), s = 9, pad = 3.5, lh = s * 1.18;
+  const head = () => { const h = Math.max(...cols.map((c, i) => R.wrap(c.h, 9, W[i] - 2 * pad, true).length)) * lh + 2 * pad; let x = MG;
+    cols.forEach((c, i) => { R.rect(x, R.y, W[i], h, { f: NAVY, st: NAVY }); R.wrap(c.h, 9, W[i] - 2 * pad, true).forEach((l, k) => R.text(l, x + pad, R.y + pad + k * lh, { s: 9, b: true, c: '#fff', al: c.al === 'c' ? 'c' : 'l', w: W[i] - 2 * pad })); x += W[i]; }); R.y += h; };
+  if (!R.fits(40)) R.add(); head();
+  rows.forEach((r, ri) => {
+    const cells = r.c.map((v, i) => R.wrap(String(v ?? ''), s, W[i] - 2 * pad, false));
+    let h = Math.max(...cells.map(l => l.length)) * lh + 2 * pad;
+    const maxH = R.bottom - (MG + 20) - 40; if (h > maxH) h = maxH;
+    if (!R.fits(h)) { R.add(); head(); }
+    let x = MG;
+    cells.forEach((ls, i) => {
+      const f = r.fill && r.fill[i]; R.rect(x, R.y, W[i], h, { f: f || (ri % 2 ? '#F7F9FC' : null), st: LINE, lw: 0.5 });
+      const max = Math.floor((h - 2 * pad) / lh + 0.01);
+      ls.slice(0, max).forEach((l, k) => R.text(l, x + pad, R.y + pad + k * lh, { s, b: !!f, c: (r.col && r.col[i]) || '#000', al: cols[i].al === 'c' ? 'c' : 'l', w: W[i] - 2 * pad }));
+      x += W[i];
+    });
+    R.y += h;
+  });
+}
+
+// ---------------------------------------------------------------- opisy z AI (Claude): kopiuj polecenie → wklej odpowiedź
+$('#bAi').onclick = () => aiDialog();
+function aiLines() {
+  return ITEMS.filter(it => (it.opis || '').trim()).sort((a, b) => num(a.nr, 0) - num(b.nr, 0)).map(it => {
+    const ctx = isAlt() ? [(it.f || {}).element, it.inst] : [it.inst, it.kat];
+    return '#' + num(it.nr, 0) + ' [' + ctx.filter(Boolean).join('; ') + ']: ' + it.opis.trim().replace(/\s*\n\s*/g, ' / ');
+  });
+}
+function aiPrompt(lines) {
+  const co = { usterki: 'opisy usterek z przeglądu', weryfikacja: 'opisy usterek z przeglądu', zanikajace: 'opisy odbieranych robót zanikających', wizja: 'opisy stanu istniejącego z wizji lokalnej' }[P.type] || 'opisy';
+  return `Jesteś redaktorem raportów inspektora nadzoru inwestorskiego (instalacje elektryczne i teletechniczne). Popraw poniższe ${co}.
+
+Zasady:
+1. Popraw literówki, interpunkcję, wielkie litery i styl: rzeczowo, technicznie, bezosobowo (np. „Brak opisu obwodów na drzwiach rozdzielnicy RG-1.”). Tekst dyktowany zamień na poprawne zdania.
+2. Nie zmieniaj znaczenia i NIE dodawaj faktów, których nie ma w opisie (lokalizacji, ilości, oznaczeń, przyczyn).
+3. Zachowaj bez zmian wszystkie oznaczenia: rozdzielnice, obwody, numery pomieszczeń, typy kabli i przekroje.
+4. Możesz dopisać krótkie zalecenie („Do uzupełnienia.”, „Do poprawy.”, „Należy …”), tylko jeśli wynika wprost z opisu.
+5. NIE podawaj numerów paragrafów, punktów ani tabel norm i przepisów. Numer normy (np. PN-HD 60364-5-52) wolno dodać tylko wtedy, gdy masz pewność, że dotyczy tematu. Jeżeli autor sam podał powołanie – zostaw je dokładnie tak, jak jest.
+6. Jeden opis = jedna linia. Kontekst w nawiasie kwadratowym [rodzaj instalacji; kategoria] jest tylko pomocą – nie przepisuj go.
+7. Odpowiedz WYŁĄCZNIE listą w formacie „#numer: poprawiony opis”, w tej samej kolejności, bez komentarzy i bez bloków kodu.
+
+${lines.join('\n')}`;
+}
+async function copyText(t) {
+  try { await navigator.clipboard.writeText(t); return true; } catch (e) {
+    const ta = document.createElement('textarea'); ta.value = t; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select();
+    let ok = false; try { ok = document.execCommand('copy'); } catch (e2) {} ta.remove(); return ok;
+  }
+}
+function aiDialog() {
+  const lines = aiLines(); const undo = ITEMS.filter(it => it.opisPrev != null).length;
+  if (!lines.length && !undo) { info('Brak opisów', 'Najpierw wpisz (albo podyktuj) opisy – potem możesz je wygładzić przez AI.'); return; }
+  dlg(`<h3>Opisy z AI</h3>
+    <p class="small"><b>1.</b> Skopiuj polecenie z opisami (${lines.length}).<br><b>2.</b> Wklej je w aplikacji Claude i wyślij.<br><b>3.</b> Skopiuj odpowiedź Claude i wklej poniżej.</p>
+    <div class="row"><button class="pri grow" id="aiCopy">1. Kopiuj polecenie</button><a class="grow" href="https://claude.ai/new" target="_blank" rel="noopener"><button class="grow" style="width:100%">2. Otwórz Claude</button></a></div>
+    <label for="aiIn">3. Odpowiedź z Claude</label><textarea id="aiIn" style="min-height:140px" placeholder="#1: …&#10;#2: …"></textarea>
+    <p class="muted small">Nic nie zmieni się bez Twojej zgody – zobaczysz porównanie i zaznaczysz, co przyjąć. Na telefonie zdjęcia ani rzuty nigdzie nie są wysyłane – tylko tekst, który sam wkleisz.</p>
+    <div class="row" style="margin-top:10px">${undo ? `<button class="grow sm" id="aiUndo">Cofnij poprzednie poprawki (${undo})</button>` : ''}<button class="grow" id="dClose">Zamknij</button><button class="pri grow" id="aiChk">Porównaj</button></div>`);
+  $('#dClose').onclick = dlgClose;
+  $('#aiCopy').onclick = async () => { toast(await copyText(aiPrompt(lines)) ? 'Skopiowano – wklej w Claude' : 'Nie udało się skopiować – zaznacz tekst ręcznie', 3000); };
+  if ($('#aiUndo')) $('#aiUndo').onclick = async () => {
+    if (!await confirmDlg('Cofnąć poprawki AI?', 'Przywrócę opisy sprzed ostatniego „Zastosuj”.', 'Cofnij', false)) return;
+    for (const it of ITEMS.filter(i => i.opisPrev != null)) { it.opis = it.opisPrev; delete it.opisPrev; await put('items', it); }
+    await touch(); renderList(); toast('Przywrócono poprzednie opisy');
+  };
+  $('#aiChk').onclick = () => {
+    const ch = [];
+    for (const l of $('#aiIn').value.split(/\r?\n/)) {
+      const m = /^\s*[*\-•]*\s*#?\s*(\d+)\s*[:.)–\-]\s*(.+?)\s*$/.exec(l); if (!m) continue;
+      const it = ITEMS.find(i => num(i.nr, 0) === +m[1]); if (!it) continue;
+      const nv = m[2].replace(/\s+\/\s+/g, '\n').replace(/^\*\*|\*\*$/g, '');
+      if (nv && nv !== (it.opis || '').trim()) ch.push({ it, nv });
+    }
+    if (!ch.length) { toast('Nie znalazłem zmian – wklej odpowiedź w formacie „#nr: opis”', 3500); return; }
+    dlg(`<h3>Zmiany: ${ch.length}</h3><div class="lib" style="max-height:58vh">${ch.map((c, i) => `<div><label class="chk"><input type="checkbox" data-i="${i}" checked> <b>${esc(num(c.it.nr, 0))}</b></label>
+      <span class="muted small" style="text-decoration:line-through">${esc(c.it.opis)}</span><br>${esc(c.nv)}</div>`).join('')}</div>
+      <div class="row" style="margin-top:12px"><button class="grow" id="dClose">Anuluj</button><button class="pri grow" id="aiOk">Zastosuj zaznaczone</button></div>`);
+    $('#dClose').onclick = dlgClose;
+    $('#aiOk').onclick = async () => {
+      const sel = [...document.querySelectorAll('#dlgIn [data-i]')].filter(x => x.checked).map(x => ch[+x.dataset.i]);
+      for (const it of ITEMS) delete it.opisPrev;
+      for (const c of sel) { c.it.opisPrev = c.it.opis || ''; c.it.opis = c.nv; c.it.updated = Date.now(); }
+      for (const it of ITEMS) await put('items', it);
+      await touch(); dlgClose(); renderList(); toast('Zmieniono ' + sel.length + ' opisów (można cofnąć)', 3000);
+    };
+  };
+}

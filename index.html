@@ -25,7 +25,8 @@
 <section class="view on" id="vHome"><div class="pad">
   <div class="row" style="margin-bottom:12px">
     <button class="pri grow" id="bNewProj">+ Nowy przegląd</button>
-    <button id="bImport">Importuj paczkę</button>
+    <button id="bNewOther" title="Inne rodzaje: roboty zanikające, pomiary, wizja lokalna">Inny…</button>
+    <button id="bImport">Importuj</button>
   </div>
   <div id="projList"></div>
   <div class="card" style="margin-top:18px">
@@ -37,7 +38,8 @@
     <input id="sPx" type="number" inputmode="numeric" min="800" max="4000" step="100">
     <label for="sPin">Rozmiar pinezek na rzucie</label>
     <select id="sPin"><option value="22">małe</option><option value="30">normalne</option><option value="40">duże</option></select>
-    <div class="row" style="margin-top:12px">
+    <div class="row" style="margin-top:12px"><button id="bInsp" class="grow">Dane inspektora i logo (do PDF)</button></div>
+    <div class="row" style="margin-top:8px">
       <button id="bBibl" class="grow">Biblioteka opisów (<span id="biblCnt">0</span>)</button>
       <button id="bSaveSet" class="pri">Zapisz</button>
     </div>
@@ -67,13 +69,19 @@
   <div class="row" style="margin-bottom:12px">
     <button class="grow" id="bNoPlanItem">+ Bez rzutu</button>
     <button class="grow" id="bPlans">Rzuty…</button>
-    <button class="pri grow" id="bExport2">Eksport paczki</button>
+    <button class="pri grow" id="bExport2">Eksport</button>
+  </div>
+  <div class="row" style="margin-bottom:12px">
+    <button class="grow sm" id="bDane">Dane raportu…</button>
+    <button class="grow sm" id="bAi">Opisy z AI…</button>
   </div>
   <div class="filters">
     <input id="fQ" type="search" placeholder="Szukaj w opisach…">
     <select id="fPlanSel"></select>
     <select id="fKat"><option value="">Wszystkie kategorie</option><option>Krytyczna</option><option>Istotna</option><option>Drobna</option><option value="-">Bez kategorii</option></select>
     <select id="fInst"></select>
+    <select id="fStat" hidden><option value="">Wszystkie statusy</option><option>Otwarta</option><option>Częściowo</option><option>Usunięta</option><option>Nowa</option><option value="todo">Do sprawdzenia (otwarte + częściowe)</option></select>
+    <select id="fRes" hidden></select>
     <select id="fBrak"><option value="">Bez filtra braków</option><option value="foto">Bez zdjęcia</option><option value="opis">Bez opisu</option><option value="rzut">Bez pinezki</option></select>
   </div>
   <div class="row" style="margin-bottom:8px"><span class="muted small grow" id="fInfo"></span><button class="sm" id="bRenum">Przenumeruj 1…n</button></div>
@@ -84,6 +92,23 @@
 
 <div class="sheet" id="sheet"><div class="in">
   <div class="sh"><h3 id="shTitle">Usterka</h3><button class="pri" id="shDone">Gotowe</button></div>
+  <div id="shVer" hidden>
+    <label>Status po weryfikacji</label>
+    <div class="seg" id="shStat"><button class="s1" data-s="Otwarta">Otwarta</button><button class="s2" data-s="Częściowo">Częściowo</button><button class="s3" data-s="Usunięta">Usunięta ✓</button></div>
+    <p class="muted small" id="shStatDate"></p>
+    <label>Zdjęcie PO naprawie</label>
+    <div class="row" style="align-items:stretch">
+      <div class="photo small" id="shPrzed" title="PRZED"></div><div class="photo small" id="shPo">brak zdjęcia PO</div>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <span class="filebtn"><button class="pri">Zdjęcie PO</button><input type="file" id="fPoCam" accept="image/*" capture="environment"></span>
+      <span class="filebtn"><button>Z galerii</button><input type="file" id="fPoGal" accept="image/*"></span>
+      <button class="sm dang" id="shDelPo" hidden>Usuń</button>
+    </div>
+    <label for="shNote">Notatka z weryfikacji</label>
+    <textarea id="shNote" style="min-height:70px" placeholder="np. dławnice uzupełnione, brak jeszcze opisu obwodów"></textarea>
+  </div>
+  <details id="shMainWrap" open><summary id="shMainSum">Usterka z przeglądu (PRZED) – pokaż / edytuj</summary>
   <div class="photo" id="shPhoto">brak zdjęcia</div>
   <div class="row" style="margin-top:8px">
     <span class="filebtn"><button class="pri">Zrób zdjęcie</button><input type="file" id="fCam" accept="image/*" capture="environment"></span>
@@ -94,18 +119,26 @@
     <button class="grow sm" id="shUndoDraw" hidden>Usuń oznaczenia</button>
     <button class="sm dang" id="shDelPhoto">Usuń zdjęcie</button>
   </div>
-  <label>Kategoria</label>
-  <div class="seg" id="shKat"><button class="k1" data-k="Krytyczna">Krytyczna</button><button class="k2" data-k="Istotna">Istotna</button><button class="k3" data-k="Drobna">Drobna</button></div>
-  <label for="shInst">Rodzaj instalacji</label>
-  <select id="shInst"></select>
-  <label for="shOpis">Opis usterki</label>
+  <div class="row ctx" id="shCtx">
+    <div class="photo tiny" id="shPhoto2" title="Zdjęcie kontekstowe"></div>
+    <span class="muted small grow" id="shCtxT">Zdjęcie kontekstowe (szerszy kadr) – opcjonalne</span>
+    <span class="filebtn" style="flex:none"><button class="sm">+ kontekst</button><input type="file" id="fCtx" accept="image/*"></span>
+    <button class="sm dang" id="shDelCtx" hidden>Usuń</button>
+  </div>
+  <div id="shAlt"></div>
+  <div id="shKatBox"><label>Kategoria</label>
+  <div class="seg" id="shKat"><button class="k1" data-k="Krytyczna">Krytyczna</button><button class="k2" data-k="Istotna">Istotna</button><button class="k3" data-k="Drobna">Drobna</button></div></div>
+  <div id="shInstBox"><label for="shInst">Rodzaj instalacji</label>
+  <select id="shInst"></select></div>
+  <label for="shOpis" id="shOpisL">Opis usterki</label>
   <textarea id="shOpis" placeholder="Opisz usterkę… (na iPhonie możesz dyktować – mikrofon na klawiaturze)"></textarea>
-  <div class="row" style="margin-top:8px"><button class="grow" id="shLibOpen">Z biblioteki…</button><button class="grow" id="shLibSave">Zapisz w bibliotece</button></div>
+  <div id="shLibBox"><div class="row" style="margin-top:8px"><button class="grow" id="shLibOpen">Z biblioteki…</button><button class="grow" id="shLibSave">Zapisz w bibliotece</button></div></div>
   <div id="shLib" hidden><input id="shLibQ" placeholder="Szukaj w bibliotece…" style="margin-top:8px"><div class="lib" id="shLibList"></div></div>
   <label>Położenie</label>
   <div class="muted" id="shWhere"></div>
   <div class="row" style="margin-top:8px"><button class="grow" id="shShow">Pokaż na rzucie</button><button class="grow" id="shMove">Przesuń / postaw pinezkę</button></div>
-  <div class="row" style="margin-top:26px"><button class="dang grow" id="shDel">Usuń usterkę</button></div>
+  </details>
+  <div class="row" style="margin-top:26px"><button class="dang grow" id="shDel">Usuń</button></div>
 </div></div>
 
 <div class="dlg" id="dlg"><div class="in" id="dlgIn"></div></div>
@@ -119,6 +152,7 @@
 
 <input type="file" id="fPlan" accept="application/pdf,image/*" hidden>
 <input type="file" id="fZip" accept=".zip,application/zip" hidden>
+<input type="file" id="fImg1" accept="image/*" hidden>
 <input type="file" id="fLib" accept=".tsv,.txt,text/plain,text/tab-separated-values" multiple hidden>
 </main>
 <div class="toast" id="toast"></div>
@@ -126,5 +160,7 @@
 <script src="vendor/jszip.min.js"></script>
 <script src="vendor/pdf.min.js"></script>
 <script src="app.js"></script>
+<script src="tryby.js"></script>
+<script src="raport.js"></script>
 </body>
 </html>
