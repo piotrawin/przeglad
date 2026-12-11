@@ -673,7 +673,8 @@ async function exportZip(szablon) {
       rzuty: PLANS.map((p, i) => ({ id: p.id, nazwa: p.name, plik: 'rzuty/R' + (i + 1) + '.jpg', w: p.w, h: p.h })), uwagi: jsonItems }, null, 1));
     $('#pgT').textContent = 'Pakowanie…';
     const blob = await zip.generateAsync({ type: 'blob', compression: 'STORE', mimeType: 'application/zip' }, m => { $('#pg').style.width = (80 + m.percent * 0.2) + '%'; });
-    const name = (szablon ? 'Szablon_' + safeName(P.name) : 'Przeglad_' + safeName(P.name) + '_' + today()) + '.zip';
+    const hasDate = P.name.includes(today());
+    const name = (szablon ? 'Szablon_' + safeName(P.name) : 'Przeglad_' + safeName(P.name) + (hasDate ? '' : '_' + today())) + '.zip';
     const warn = (noPhoto ? `<br>Usterki bez zdjęcia: ${noPhoto}.` : '') + (noOpis ? `<br>Usterki bez opisu: ${noOpis}.` : '');
     const proj = P;
     if (szablon) await offerFile(blob, name, 'application/zip',
