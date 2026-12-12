@@ -67,7 +67,7 @@ async function exportMenu() {
   if (a === 'pdf') pdfDialog(); else if (a === 'zip') exportZip(false);
 }
 function pdfDialog() {
-  const o = Object.assign({ tyt: true, zest: true, rzuty: true, foto: true, kol: 2, jak: 'std' }, SET.pdf || {});
+  const o = Object.assign({ tyt: true, zest: true, rzuty: true, foto: true, kol: 2, jak: 'std', html: false }, SET.pdf || {});
   const verOrPom = isVer() || P.type === 'pomiary';
   dlg(`<h3>Raport PDF</h3>
     <div class="checks">
@@ -75,6 +75,7 @@ function pdfDialog() {
       <label><input type="checkbox" id="pZ" ${o.zest ? 'checked' : ''}> Zestawienie (tabela)</label>
       <label><input type="checkbox" id="pR" ${o.rzuty ? 'checked' : ''}> Rzuty z pinezkami</label>
       <label><input type="checkbox" id="pF" ${o.foto ? 'checked' : ''}> Dokumentacja fotograficzna${P.type === 'pomiary' ? ' (tylko pomiary ze zdjęciem)' : ''}</label>
+      <label><input type="checkbox" id="pH" ${o.html ? 'checked' : ''}> Utwórz też plik HTML (nawigacyjny: rzut z pinezkami, zdjęcia po kliknięciu)</label>
     </div>
     ${verOrPom ? '' : `<label>Układ zdjęć</label><div class="seg" id="pK"><button data-k="2" class="${o.kol == 2 ? 'on' : ''}">2 w wierszu (6 na stronę)</button><button data-k="1" class="${o.kol == 1 ? 'on' : ''}">1 w wierszu – duże</button></div>`}
     <label>Jakość zdjęć</label><div class="seg" id="pJ"><button data-j="std" class="${o.jak === 'std' ? 'on' : ''}">Standard (mniejszy plik)</button><button data-j="max" class="${o.jak === 'max' ? 'on' : ''}">Wysoka</button></div>
@@ -84,7 +85,7 @@ function pdfDialog() {
   $('#dlgIn').onclick = e => { const b = e.target.closest('#pK button, #pJ button'); if (!b) return; b.parentNode.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); };
   $('#pGo').onclick = () => {
     const k = document.querySelector('#pK .on'), j = document.querySelector('#pJ .on');
-    SET.pdf = { tyt: $('#pT').checked, zest: $('#pZ').checked, rzuty: $('#pR').checked, foto: $('#pF').checked, kol: k ? +k.dataset.k : 2, jak: j ? j.dataset.j : 'std' }; saveSet();
+    SET.pdf = { tyt: $('#pT').checked, zest: $('#pZ').checked, rzuty: $('#pR').checked, foto: $('#pF').checked, html: $('#pH').checked, kol: k ? +k.dataset.k : 2, jak: j ? j.dataset.j : 'std' }; saveSet();
     makePdf(SET.pdf);
   };
 }
@@ -320,11 +321,12 @@ async function makePdf(o) {
     const bytes = await doc.save();
     const blob = new Blob([bytes], { type: 'application/pdf' });
     const name = safeName((typ === 'zanikajace' ? 'Protokol_odbioru_' : typ === 'pomiary' ? 'Pomiary_' : typ === 'wizja' ? 'Wizja_lokalna_' : isVer() ? 'Weryfikacja_' : 'Raport_') + (D.dObiekt || P.name)) + '_' + today() + '.pdf';
-    await offerFile(blob, name, 'application/pdf', `<b>${esc(name)}</b><br><span class="muted">${n} stron · ${items.length} ${esc(M.items)}</span>`, null);
+    await offerFile(blob, name, 'application/pdf', `<b>${esc(name)}</b><br><span class="muted">${n} stron · ${items.length} ${esc(M.items)}</span>${o.html ? '<br><span class="muted small">Po zamknięciu tego okna przygotuję plik HTML.</span>' : ''}`, null);
+    if (o.html) { await waitDlgClosed(); await makeHtml(); }
   } catch (err) { console.error(err); dlgClose(); await info('Nie udało się utworzyć PDF', err.message || String(err)); }
 }
 // tabela z zawijaniem tekstu i powtarzanym nagłówkiem
-function pdfTable(R, cols, rows) {
+function pdfTable(R, cols, rows, onRow) {
   const W = cols.map(c => c.w * R.cw), s = 9, pad = 3.5, lh = s * 1.18;
   const head = () => { const h = Math.max(...cols.map((c, i) => R.wrap(c.h, 9, W[i] - 2 * pad, true).length)) * lh + 2 * pad; let x = MG;
     cols.forEach((c, i) => { R.rect(x, R.y, W[i], h, { f: NAVY, st: NAVY }); R.wrap(c.h, 9, W[i] - 2 * pad, true).forEach((l, k) => R.text(l, x + pad, R.y + pad + k * lh, { s: 9, b: true, c: '#fff', al: c.al === 'c' ? 'c' : 'l', w: W[i] - 2 * pad })); x += W[i]; }); R.y += h; };
@@ -341,6 +343,7 @@ function pdfTable(R, cols, rows) {
       ls.slice(0, max).forEach((l, k) => R.text(l, x + pad, R.y + pad + k * lh, { s, b: !!f, c: (r.col && r.col[i]) || '#000', al: cols[i].al === 'c' ? 'c' : 'l', w: W[i] - 2 * pad }));
       x += W[i];
     });
+    if (onRow) onRow(ri, R.y, h);
     R.y += h;
   });
 }
@@ -412,3 +415,6 @@ function aiDialog() {
     };
   };
 }
+
+// czekamy, aż użytkownik zamknie okno z gotowym plikiem (żeby drugi plik nie zasłonił pierwszego)
+function waitDlgClosed() { return new Promise(res => { const t = setInterval(() => { if (!$('#dlg').classList.contains('on')) { clearInterval(t); res(); } }, 250); }); }
