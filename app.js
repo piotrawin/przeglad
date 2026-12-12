@@ -594,9 +594,9 @@ $('#shPo').onclick = () => editItem && viewBlob(editItem.photoPo);
 $('#shPrzed').onclick = () => editItem && viewBlob(editItem.photo);
 async function saveItem(it = editItem) { if (!it) return; it.updated = Date.now(); await put('items', it); await touch(); }
 let saveT;
-$('#shOpis').addEventListener('input', () => { const it = editItem; it.opis = $('#shOpis').value; clearTimeout(saveT); saveT = setTimeout(() => saveItem(it), 400); });
-$('#shInst').onchange = () => { editItem.inst = $('#shInst').value; saveItem(); };
-$('#shKat').onclick = e => { const b = e.target.closest('button'); if (!b) return; editItem.kat = editItem.kat === b.dataset.k ? '' : b.dataset.k; document.querySelectorAll('#shKat button').forEach(x => x.classList.toggle('on', x.dataset.k === editItem.kat)); saveItem(); };
+$('#shOpis').addEventListener('input', () => { const it = editItem; if (!it) return; it.opis = $('#shOpis').value; clearTimeout(saveT); saveT = setTimeout(() => saveItem(it), 400); });
+$('#shInst').onchange = () => { if (!editItem) return; editItem.inst = $('#shInst').value; saveItem(); };
+$('#shKat').onclick = e => { const b = e.target.closest('button'); if (!b || !editItem) return; editItem.kat = editItem.kat === b.dataset.k ? '' : b.dataset.k; document.querySelectorAll('#shKat button').forEach(x => x.classList.toggle('on', x.dataset.k === editItem.kat)); saveItem(); };
 async function onPhoto(e) {
   const f = e.target.files[0]; e.target.value = ''; const it = editItem; if (!f || !it) return;
   if (editItem === it) $('#shPhoto').textContent = 'zapisywanie…';

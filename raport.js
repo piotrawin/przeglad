@@ -40,7 +40,8 @@ const DANE_POLA = [
   ['dUmowa', 'Nr umowy / zlecenia', 'text'], ['dZakres', 'Zakres', 'area'], ['dUczestnicy', 'Uczestnicy', 'area'],
   ['dCel', 'Cel wizji lokalnej', 'area', ['wizja']], ['dKierownik', 'Kierownik robót / przedstawiciel wykonawcy (podpis)', 'text', ['zanikajace', 'pomiary']],
   ['dMiernik', 'Miernik (typ)', 'text', ['pomiary']], ['dMiernikNr', 'Nr fabryczny miernika', 'text', ['pomiary']], ['dWzorc', 'Świadectwo wzorcowania (nr, data)', 'text', ['pomiary']],
-  ['dUklad', 'Układ sieci', 'text', ['pomiary']], ['dU0', 'Napięcie U0 [V] (do kryterium Zs)', 'num', ['pomiary']]];
+  ['dUklad', 'Układ sieci', 'text', ['pomiary']], ['dU0', 'Napięcie U0 [V] (do kryterium Zs)', 'num', ['pomiary']],
+  ['dZsK', 'Kryterium Zs – współczynnik (2/3 domyślnie, 0,8 albo 1)', 'text', ['pomiary']]];
 const danePola = typ => DANE_POLA.filter(p => !p[3] || p[3].includes(typ));
 $('#bDane').onclick = () => daneDialog();
 async function daneDialog() {
@@ -184,11 +185,12 @@ async function makePdf(o) {
       const lw = 165, vw = R.cw - lw;
       for (const [l, v] of rows) {
         const h = Math.max(18, R.paraH(v, vw - 12, { s: 10 }) + 7, R.paraH(l, lw - 10, { s: 9.5, b: true }) + 7);
-        if (y + h > R.bottom - 120) break;
+        if (y + h > R.bottom - 20) { R.add(); y = R.y; }
         R.rect(MG, y, lw, h, { f: '#F2F2F2', st: LINE }); R.rect(MG + lw, y, vw, h, { st: LINE });
         R.para(l, MG + 6, y + 4, lw - 10, { s: 9.5, b: true, c: '#404040' }); R.para(v, MG + lw + 6, y + 4, vw - 12, { s: 10 }); y += h;
       }
-      // podsumowanie
+      // podsumowanie (nie wchodzi na podpisy – w razie potrzeby nowa strona)
+      if (y + 150 > R.bottom - 70) { R.add(); y = R.y; }
       y += 12; R.text('PODSUMOWANIE', MG, y, { s: 10.5, b: true, c: NAVY }); y += 16;
       const c = counts(); let x = MG;
       const chips = legend.map(([k, col]) => [k, col, c[k] || 0]).concat(Object.keys(c).filter(k => !legend.find(l => l[0] === k)).map(k => [k, ['#D9D9D9', '#000'], c[k]]));
@@ -196,7 +198,7 @@ async function makePdf(o) {
       y += 24; R.text('Razem: ' + items.length + ' ' + M.items + (PLANS.length ? '  ·  rzutów: ' + PLANS.length : ''), MG, y, { s: 10, c: '#404040' }); y += 14;
       if (isVer()) {
         const base = items.filter(i => i.origin !== 'nowa'), us = base.filter(i => statOf(i) === 'Usunięta').length;
-        R.para('Usunięto ' + us + ' z ' + base.length + ' usterek' + (base.length ? ' (' + Math.round(us / base.length * 100) + ' %)' : '') + '. Częściowo: ' + c['Częściowo'] + ', nieusunięte: ' + (c['Otwarta'] || 0) + ', nowe stwierdzone podczas weryfikacji: ' + (c['Nowa'] || 0) + '.', MG, y, R.cw, { s: 10, b: true, c: '#2E7D32' });
+        R.para('Usunięto ' + us + ' z ' + base.length + ' usterek' + (base.length ? ' (' + Math.round(us / base.length * 100) + ' %)' : '') + '. Częściowo: ' + (c['Częściowo'] || 0) + ', nieusunięte: ' + (c['Otwarta'] || 0) + ', nowe stwierdzone podczas weryfikacji: ' + (c['Nowa'] || 0) + '.', MG, y, R.cw, { s: 10, b: true, c: '#2E7D32' });
       }
       if (typ === 'pomiary') { const neg = c['Negatywny'] || 0; R.para(neg ? 'Wynik negatywny: ' + neg + ' – szczegóły w zestawieniu.' : (c['Pozytywny'] ? 'Wszystkie ocenione pomiary z wynikiem pozytywnym.' : ''), MG, y, R.cw, { s: 10, b: true, c: neg ? '#C00000' : '#2E7D32' }); }
       // podpisy

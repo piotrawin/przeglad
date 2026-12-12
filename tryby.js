@@ -12,10 +12,10 @@ const ZAN_EL = ['Uziom fundamentowy / otokowy', 'Połączenia wyrównawcze (prze
 const WIZ_EL = ['Rozdzielnica', 'Oprawa oświetleniowa', 'Oprawa awaryjna / ewakuacyjna', 'Gniazdo wtyczkowe', 'Łącznik', 'Przewód / trasa kablowa', 'Kabel zasilający / WLZ',
   'Uziemienie / połączenie wyrównawcze', 'Instalacja odgromowa', 'Urządzenie / odbiornik', 'Szafa rack / punkt dystrybucyjny', 'Czujka / ROP SSP', 'Głośnik DSO', 'Kamera CCTV', 'Inne'];
 const PTYPES = [
-  { n: 'Impedancja pętli zwarcia Zs', s: 'Zs', j: 'Ω', kier: 'max', zab: true, h: 'Kryterium Zs ≤ U0 / Ia. Wpisz zabezpieczenie (np. B16, C20, D10) – granica policzy się sama (Ia = 5 / 10 / 20 × In dla B / C / D). Dla bezpieczników gG wpisz granicę ręcznie.' },
+  { n: 'Impedancja pętli zwarcia Zs', s: 'Zs', j: 'Ω', kier: 'max', zab: true, h: 'Pomiar w temperaturze otoczenia: Zs(m) ≤ 2/3 · U0 / Ia (PN-HD 60364-6, załącznik informacyjny – uwzględnia nagrzanie przewodów). Wpisz zabezpieczenie (np. B16, C20, D10) – granica policzy się sama (Ia = 5 / 10 / 20 × In dla B / C / D). Współczynnik (2/3, 0,8 albo 1) zmienisz w „Dane raportu”. Dla bezpieczników gG wpisz granicę ręcznie.' },
   { n: 'Rezystancja izolacji', s: 'Riso', j: 'MΩ', kier: 'min', lim: 1, h: 'Obwody do 500 V: napięcie probiercze 500 V DC, min. 1,0 MΩ. SELV / PELV: 250 V DC, min. 0,5 MΩ (PN-HD 60364-6).' },
   { n: 'RCD – czas zadziałania', s: 'tA', j: 'ms', kier: 'max', lim: 300, h: 'Wyłącznik ogólnego typu przy IΔn: ≤ 300 ms. Dla typu S wpisz własne kryterium.' },
-  { n: 'RCD – prąd zadziałania', s: 'IA', j: 'mA', kier: 'range', idn: true, h: 'Prąd zadziałania powinien mieścić się w zakresie 0,5 – 1,0 IΔn.' },
+  { n: 'RCD – prąd zadziałania', s: 'IA', j: 'mA', kier: 'range', idn: true, h: 'Zakres zależy od prądu probierczego: AC (sinusoidalny) 0,5 – 1,0 IΔn; A (pulsujący) 0,35 – 1,4 IΔn; B (stały) 0,5 – 2,0 IΔn (PN-EN 61008-1 / 62423). Wybierz typ testu poniżej.' },
   { n: 'Rezystancja uziemienia', s: 'Ru', j: 'Ω', kier: 'max', lim: 10, h: 'Wpisz wymaganie z projektu lub warunków przyłączenia.' },
   { n: 'Ciągłość przewodów ochronnych i wyrównawczych', s: 'R', j: 'Ω', kier: 'max', h: 'Wpisz kryterium przyjęte w protokole (np. z projektu).' },
   { n: 'Oświetlenie awaryjne – droga ewakuacyjna', s: 'E', j: 'lx', kier: 'min', lim: 1, h: 'PN-EN 1838: min. 1 lx w osi drogi ewakuacyjnej.' },
@@ -58,8 +58,16 @@ function zsLimit(zab) {
   const m = /^\s*([BCD])\s*(\d+(?:[.,]\d+)?)/i.exec(String(zab || '')); if (!m) return NaN;
   const k = { B: 5, C: 10, D: 20 }[m[1].toUpperCase()], In = pnum(m[2]);
   const U0 = pnum((P && P.dane && P.dane.dU0) || 230) || 230;
-  return Math.round(U0 / (k * In) * 100) / 100;
+  return Math.round(zsWsp() * U0 / (k * In) * 100) / 100;
 }
+function zsWsp() {
+  const v = String((P && P.dane && P.dane.dZsK) || '2/3').trim().replace(',', '.');
+  const m = /^(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)$/.exec(v);
+  const k = m ? pnum(m[1]) / pnum(m[2]) : pnum(v);
+  return Number.isFinite(k) && k > 0 && k <= 1 ? k : 2 / 3;
+}
+const RCD_K = { AC: [0.5, 1], A: [0.35, 1.4], B: [0.5, 2] };
+function rcdLim(f) { const n = pnum(f.idn || 30), k = RCD_K[f.rcdTyp] || RCD_K.AC; return Number.isFinite(n) ? [fnum(n * k[0]), fnum(n * k[1])] : ['', '']; }
 function pomEval(f) {
   const v = pnum(f.wart), a = pnum(f.limit), b = pnum(f.limit2), k = f.kier || PT(f.typ).kier;
   if (!Number.isFinite(v)) return '';
@@ -114,7 +122,7 @@ function renderAlt(it) {
       <p class="muted small" id="aHint">${esc(f.typ ? t.h : 'Wybierz rodzaj – jednostka i kryterium podstawią się same.')}</p>
       <label for="aObw">Obwód / miejsce pomiaru</label><input id="aObw" value="${esc(f.obwod || '')}" placeholder="np. RG-1 / obw. 12 – gniazdo pok. 1.05">
       <div id="aZabBox" ${t.zab ? '' : 'hidden'}><label for="aZab">Zabezpieczenie obwodu</label><input id="aZab" value="${esc(f.zab || '')}" placeholder="np. B16" autocapitalize="characters"></div>
-      <div id="aIdnBox" ${t.idn ? '' : 'hidden'}><label for="aIdn">IΔn wyłącznika [mA]</label><input id="aIdn" inputmode="decimal" value="${esc(f.idn || '')}" placeholder="30"></div>
+      <div id="aIdnBox" ${t.idn ? '' : 'hidden'}><label for="aIdn">IΔn wyłącznika [mA] i rodzaj prądu probierczego</label><div class="row"><input id="aIdn" class="grow" inputmode="decimal" value="${esc(f.idn || '')}" placeholder="30"><select id="aRcd" style="width:150px;flex:none">${[['AC', 'AC – sinus'], ['A', 'A – pulsujący'], ['B', 'B – stały']].map(([v, l]) => `<option value="${v}"${(f.rcdTyp || 'AC') === v ? ' selected' : ''}>${l}</option>`).join('')}</select></div></div>
       <label for="aWart">Wartość zmierzona</label><div class="row"><input id="aWart" class="grow big" inputmode="decimal" value="${esc(f.wart ?? '')}" placeholder="wynik z miernika"><input id="aJedn" style="width:76px;flex:none" value="${esc(f.jedn || '')}" placeholder="jedn."></div>
       <label>Kryterium</label><div class="row"><select id="aKier" style="width:92px;flex:none"><option value="max"${(f.kier || t.kier) === 'max' ? ' selected' : ''}>≤ max</option><option value="min"${(f.kier || t.kier) === 'min' ? ' selected' : ''}>≥ min</option><option value="range"${(f.kier || t.kier) === 'range' ? ' selected' : ''}>od – do</option></select>
         <input id="aLim" class="grow" inputmode="decimal" value="${esc(f.limit ?? '')}" placeholder="granica"><input id="aLim2" class="grow" inputmode="decimal" value="${esc(f.limit2 ?? '')}" placeholder="do" ${(f.kier || t.kier) === 'range' ? '' : 'hidden'}></div>
@@ -145,7 +153,7 @@ $('#shAlt').addEventListener('input', e => {
   else if (id === 'aIl') f.ilosc = v;
   else if (id === 'aJedn') f.jedn = v;
   else if (id === 'aZab') { f.zab = v; const l = zsLimit(v); if (Number.isFinite(l)) { f.limit = String(l).replace('.', ','); $('#aLim').value = f.limit; } pomRecalc(it); }
-  else if (id === 'aIdn') { f.idn = v; const n = pnum(v); if (Number.isFinite(n)) { f.limit = fnum(n / 2); f.limit2 = fnum(n); $('#aLim').value = f.limit; $('#aLim2').value = f.limit2; } pomRecalc(it); }
+  else if (id === 'aIdn') { f.idn = v; const n = pnum(v); if (Number.isFinite(n)) { [f.limit, f.limit2] = rcdLim(f); $('#aLim').value = f.limit; $('#aLim2').value = f.limit2; } pomRecalc(it); }
   else if (id === 'aWart' || id === 'aLim' || id === 'aLim2') { f[{ aWart: 'wart', aLim: 'limit', aLim2: 'limit2' }[id]] = v; pomRecalc(it); }
   else return;
   altSave(it);
@@ -154,11 +162,12 @@ $('#shAlt').addEventListener('change', e => {
   const it = editItem; if (!it || !isAlt()) return; const f = itF(it), id = e.target.id, v = e.target.value;
   if (id === 'aEl') { f.element = v; setAltTitle(it); }
   else if (id === 'aJm') f.jm = v;
+  else if (id === 'aRcd') { f.rcdTyp = v; [f.limit, f.limit2] = rcdLim(f); $('#aLim').value = f.limit; $('#aLim2').value = f.limit2; pomRecalc(it); }
   else if (id === 'aKier') { f.kier = v; $('#aLim2').hidden = v !== 'range'; pomRecalc(it); }
   else if (id === 'aTyp') {
     const t = PT(v); f.typ = v; f.jedn = t.j; f.kier = t.kier; f.limit = t.lim != null ? fnum(t.lim) : ''; f.limit2 = '';
     if (t.zab && Number.isFinite(zsLimit(f.zab))) f.limit = fnum(zsLimit(f.zab));
-    if (t.idn) { const n = pnum(f.idn || 30); f.idn = f.idn || '30'; f.limit = fnum(n / 2); f.limit2 = fnum(n); }
+    if (t.idn) { f.idn = f.idn || '30'; [f.limit, f.limit2] = rcdLim(f); }
     f.wynikR = false; renderAlt(it); pomRecalc(it);
   } else return;
   altSave(it, true);
@@ -175,7 +184,7 @@ $('#shAlt').addEventListener('click', async e => {
 // nowa pozycja w trybie dodatkowym – podpowiedzi z poprzedniej
 function altDefaults(last) {
   const f = {}, l = (last && last.f) || {};
-  if (P.type === 'pomiary' && l.typ) Object.assign(f, { typ: l.typ, jedn: l.jedn, kier: l.kier, limit: l.limit, limit2: l.limit2, zab: l.zab, idn: l.idn });
+  if (P.type === 'pomiary' && l.typ) Object.assign(f, { typ: l.typ, jedn: l.jedn, kier: l.kier, limit: l.limit, limit2: l.limit2, zab: l.zab, idn: l.idn, rcdTyp: l.rcdTyp });
   if (P.type === 'zanikajace' && l.element) f.element = l.element;
   if (P.type === 'wizja') { f.ilosc = '1'; f.jm = 'szt.'; }
   return f;
