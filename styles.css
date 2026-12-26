@@ -110,7 +110,22 @@ main{flex:1;position:relative;overflow:hidden}
 .toast{position:fixed;left:50%;bottom:calc(88px + var(--safe-b));transform:translateX(-50%);background:#0F172A;color:#fff;padding:10px 16px;border-radius:10px;font-size:13.5px;font-weight:500;z-index:99;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw;text-align:center;box-shadow:var(--shadow)}.toast.on{opacity:.95}
 [data-theme="dark"] .toast{background:#F1F5F9;color:#0F141C}
 
-/* ---- ekran główny */
+/* ---- ekran główny + karta marki (adaptacyjne logo jasne / ciemne) */
+.home-brand{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+  background:var(--card);border:1px solid var(--line);border-radius:var(--rad);
+  padding:11px 14px;margin-bottom:12px;box-shadow:var(--shadow-sm);
+}
+.brand-logo-wrap{display:flex;align-items:center;min-width:0}
+.brand-logo{height:38px;width:auto;max-width:220px;object-fit:contain;display:block}
+.brand-logo-dark{display:none}
+[data-theme="dark"] .brand-logo-light{display:none}
+[data-theme="dark"] .brand-logo-dark{display:block}
+.home-brand-meta{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+@media(max-width:480px){
+  .home-brand{padding:10px 12px;gap:8px}
+  .brand-logo{height:30px;max-width:175px}
+}
 .home-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;flex-wrap:wrap}
 .ver-strip{display:inline-flex;align-items:center;gap:6px;background:var(--pri-soft);color:var(--pri);border:1px solid rgba(29,78,216,.18);border-radius:999px;padding:4px 10px;font-size:12px;font-weight:700}
 [data-theme="dark"] .ver-strip{color:#38BDF8;border-color:rgba(56,189,248,.28)}
@@ -222,6 +237,7 @@ main{flex:1;position:relative;overflow:hidden}
 }
 .zoom button{width:40px;height:40px;min-height:40px;padding:0;background:transparent;border:0;font-size:20px;border-radius:9px}
 .zoom button:hover{background:var(--surf2)}
+.zoom .z-sep{height:1px;background:var(--line);margin:2px 5px}
 
 .revbar{
   position:absolute;left:12px;bottom:calc(78px + var(--safe-b));display:flex;gap:3px;

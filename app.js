@@ -654,6 +654,8 @@ const stCenter = () => { const r = $('#stage').getBoundingClientRect(); return [
 $('#zIn').onclick = () => zoomAt(zoom * 1.6, ...stCenter());
 $('#zOut').onclick = () => zoomAt(zoom / 1.6, ...stCenter());
 $('#zFit').onclick = () => fitZoom();
+$('#zRotL').onclick = () => { if (curPlan) rotatePlan(curPlan, -1); };
+$('#zRotR').onclick = () => { if (curPlan) rotatePlan(curPlan, 1); };
 window.addEventListener('resize', () => {
   applyLayout();
   if (curPlan && $('#vPlan').classList.contains('on')) { const z = zoom; fitZoom(); if (z > 1) zoomAt(z, ...stCenter()); }
@@ -765,10 +767,11 @@ function plansDialog() {
   const doc = isDoc();
   dlg(`<h3>${doc ? 'Arkusze / strony PDF' : 'Rzuty'}</h3><div class="plans">${PLANS.map((p, i) => `<div><span class="n">${esc(p.name)}<br><span class="muted small">${ITEMS.filter(x => x.planId === p.id).length} ${doc ? 'uwag' : 'pinezek'}${p.prevBlobId ? ' · ma starą rewizję' : ''}</span></span>
     <button class="sm ${curPlan && curPlan.id === p.id ? 'pri' : 'soft'}" data-go="${esc(p.id)}">Pokaż</button>
+    <button class="sm soft" data-rotl="${esc(p.id)}" title="Obróć o 90° w lewo">↺</button><button class="sm soft" data-rotr="${esc(p.id)}" title="Obróć o 90° w prawo">↻</button>
     ${doc ? `<button class="sm soft" data-repl="${esc(p.id)}" title="Podmień podkład na nową rewizję (zachowa uwagi)">Podmień</button>` : ''}
     <button class="sm soft" data-up="${i}" ${i ? '' : 'disabled'} aria-label="W górę">▲</button><button class="sm soft" data-dn="${i}" ${i < PLANS.length - 1 ? '' : 'disabled'} aria-label="W dół">▼</button>
     <button class="sm soft" data-ren="${esc(p.id)}">Nazwa</button><button class="sm soft" data-png="${esc(p.id)}">PNG</button><button class="sm dang" data-rm="${esc(p.id)}">Usuń</button></div>`).join('') || `<p class="muted">${doc ? 'Brak arkuszy.' : 'Brak rzutów.'}</p>`}</div>
-    <p class="muted small">${doc ? 'Możesz wgrać wiele plików PDF naraz. Raport PDF wydrukuje tylko strony z uwagami. „Podmień” zachowuje pinezki i chmurki oraz pozwala porównywać starą i nową rewizję.' : 'PNG = rzut z pinezkami do wysłania wykonawcy prosto z telefonu.'}</p>
+    <p class="muted small">${doc ? 'Możesz wgrać wiele plików PDF naraz. Przyciski ↺/↻ obracają arkusz o 90° razem z pinezkami i chmurkami. „Podmień” zachowuje uwagi i pozwala porównywać starą i nową rewizję.' : 'Przyciski ↺/↻ obracają rzut o 90° razem z pinezkami. PNG = rzut z pinezkami do wysłania wykonawcy prosto z telefonu.'}</p>
     ${PLANS.length ? '<button class="grow soft" id="dTpl" style="width:100%;margin-top:6px">Eksportuj jako szablon (same rzuty)</button>' : ''}
     <div class="row" style="margin-top:10px"><button class="pri grow" id="dAddPlan">${doc ? 'Dodaj PDF-y / obrazy' : 'Dodaj rzut (PDF lub obraz)'}</button><button class="soft" id="dClose">Zamknij</button></div>`);
   $('#dClose').onclick = dlgClose;
@@ -777,6 +780,7 @@ function plansDialog() {
   $('#dlgIn').onclick = async e => {
     const t = e.target.closest('button'); if (!t) return; const d = t.dataset;
     if (d.go) { curPlan = PLANS.find(p => p.id === d.go); showOldRev = false; dlgClose(); showPlan(!!moveItem); if (moveItem) hint('Stuknij nowe miejsce pinezki'); }
+    else if (d.rotl || d.rotr) { const p = PLANS.find(x => x.id === (d.rotl || d.rotr)); if (p) { await rotatePlan(p, d.rotr ? 1 : -1); plansDialog(); } }
     else if (d.repl) { startReplacePlan(d.repl); }
     else if (d.up || d.dn) { const i = +(d.up ?? d.dn), j = d.up ? i - 1 : i + 1; [PLANS[i], PLANS[j]] = [PLANS[j], PLANS[i]]; await savePlanOrder(); plansDialog(); }
     else if (d.ren) { const p = PLANS.find(x => x.id === d.ren); const n = await ask(doc ? 'Nazwa arkusza' : 'Nazwa rzutu', { value: p.name }); if (n) { p.name = n; await put('plans', p); await touch(); plansDialog(); renderPlan(); } }
@@ -863,6 +867,83 @@ async function addPdf(f, maxSide = 3600, q = 0.86, pageList = null) {
 async function addImagePlan(f, name, maxSide = 3600) {
   const { blob, w, h } = await shrink(f, maxSide, 0.88);
   curPlan = await addPlanBlob(blob, w, h, name); await touch(); showPlan(); toast('Dodano arkusz');
+}
+
+// Obrót rzutu / arkusza PDF o 90° (dir: +1 w prawo, -1 w lewo) razem ze wszystkimi pinezkami, chmurkami i starą rewizją
+let rotPlanBusy = false;
+async function rotateBlob90(blobId, dir) {
+  const src = await getBlob(blobId);
+  if (!src) throw new Error('brak obrazu arkusza w bazie');
+  const { im, u } = await loadImg(src);
+  const w = im.naturalWidth, h = im.naturalHeight;
+  const c = document.createElement('canvas');
+  c.width = h; c.height = w;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, c.width, c.height);
+  if (dir > 0) { ctx.translate(h, 0); ctx.rotate(Math.PI / 2); }
+  else { ctx.translate(0, w); ctx.rotate(-Math.PI / 2); }
+  ctx.drawImage(im, 0, 0);
+  URL.revokeObjectURL(u);
+  const blob = await toBlob(c, 'image/jpeg', 0.9);
+  const nw = c.width, nh = c.height;
+  c.width = c.height = 1;
+  const newId = await putBlob(blob);
+  return { blobId: newId, oldId: blobId, w: nw, h: nh };
+}
+
+async function rotatePlan(pl, dir) {
+  if (!pl || rotPlanBusy) return;
+  rotPlanBusy = true;
+  const newIds = [];
+  const oldIds = [];
+  try {
+    toast(dir > 0 ? 'Obracanie o 90° w prawo…' : 'Obracanie o 90° w lewo…', 1500);
+    const res = await rotateBlob90(pl.blobId, dir);
+    newIds.push(res.blobId); oldIds.push(res.oldId);
+    let prevRes = null;
+    if (pl.prevBlobId) {
+      try {
+        prevRes = await rotateBlob90(pl.prevBlobId, dir);
+        newIds.push(prevRes.blobId); oldIds.push(prevRes.oldId);
+      } catch (e) {}
+    }
+    pl.blobId = res.blobId;
+    pl.w = res.w;
+    pl.h = res.h;
+    if (prevRes) pl.prevBlobId = prevRes.blobId;
+    await put('plans', pl);
+    // usuwamy stare bloby dopiero PO bezpiecznym zapisaniu rekordu planu w IndexedDB
+    for (const oid of oldIds) { try { await delBlob(oid); } catch (e) {} }
+    oldIds.length = 0; newIds.length = 0;
+    const affected = ITEMS.filter(i => i.planId === pl.id);
+    for (const it of affected) {
+      const x = clamp01(it.x), y = clamp01(it.y);
+      if (dir > 0) { it.x = clamp01(1 - y); it.y = clamp01(x); }
+      else { it.x = clamp01(y); it.y = clamp01(1 - x); }
+      if (it.f && Array.isArray(it.f.shapes)) {
+        it.f.shapes = it.f.shapes.map(s => {
+          const x1 = clamp01(s.x1), y1 = clamp01(s.y1), x2 = clamp01(s.x2), y2 = clamp01(s.y2);
+          return dir > 0
+            ? { t: s.t, x1: clamp01(1 - y2), y1: x1, x2: clamp01(1 - y1), y2: x2 }
+            : { t: s.t, x1: y1, y1: clamp01(1 - x2), x2: y2, y2: clamp01(1 - x1) };
+        });
+      }
+      it.updated = Date.now();
+      await put('items', it);
+      if (isDoc() && it.photoAuto && typeof autoCropItem === 'function') {
+        try { await autoCropItem(it, pl); } catch (e) {}
+      }
+    }
+    await touch();
+    if (curPlan && curPlan.id === pl.id) await renderPlan();
+    toast(dir > 0 ? 'Obrócono arkusz o 90° w prawo' : 'Obrócono arkusz o 90° w lewo');
+  } catch (err) {
+    for (const nid of newIds) { try { await delBlob(nid); } catch (e) {} }
+    await info('Nie udało się obrócić arkusza', err.message);
+  } finally {
+    rotPlanBusy = false;
+  }
 }
 
 async function exportPlanPng(pl) {

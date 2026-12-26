@@ -1,5 +1,5 @@
 // Service worker V6 – atomowe cachowanie wersji (brak rozjazdu wersji plików przy słabym zasięgu)
-const VER = 'przeglad-v17';
+const VER = 'przeglad-v19';
 const FILES = [
   './',
   'index.html',
@@ -21,7 +21,9 @@ const FILES = [
   'fonts/Carlito-Bold.ttf',
   'icons/icon-180.png',
   'icons/icon-192.png',
-  'icons/icon-512.png'
+  'icons/icon-512.png',
+  'icons/sampel-light.png',
+  'icons/sampel-dark.png'
 ];
 
 self.addEventListener('install', e => {

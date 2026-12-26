@@ -29,9 +29,15 @@
 <main>
 <!-- ==================== EKRAN GŁÓWNY ==================== -->
 <section class="view on" id="vHome"><div class="pad">
-  <div class="home-bar">
-    <span class="ver-strip">Wersja V6 · offline</span>
-    <button class="layout-pill" id="bLayQuick" title="Zmień układ interfejsu">Układ: Auto ▾</button>
+  <div class="home-brand">
+    <div class="brand-logo-wrap">
+      <img src="icons/sampel-light.png" alt="SAMPEL Instalacje Elektryczne" class="brand-logo brand-logo-light">
+      <img src="icons/sampel-dark.png" alt="SAMPEL Instalacje Elektryczne" class="brand-logo brand-logo-dark">
+    </div>
+    <div class="home-brand-meta">
+      <span class="ver-strip">Wersja V6 · offline</span>
+      <button class="layout-pill" id="bLayQuick" title="Zmień układ interfejsu">Układ: Auto ▾</button>
+    </div>
   </div>
 
   <!-- Standardowe przyciski akcji (Układ B / Split-View) -->
@@ -120,9 +126,12 @@
         <button id="addHintX">Anuluj</button>
       </div>
       <div class="zoom" id="zoomBox">
-        <button id="zIn" aria-label="Powiększ">+</button>
-        <button id="zOut" aria-label="Pomniejsz">−</button>
-        <button id="zFit" aria-label="Dopasuj" style="font-size:12px;font-weight:700">cały</button>
+        <button id="zIn" aria-label="Powiększ" title="Powiększ">+</button>
+        <button id="zOut" aria-label="Pomniejsz" title="Pomniejsz">−</button>
+        <button id="zFit" aria-label="Dopasuj" title="Dopasuj cały rzut" style="font-size:12px;font-weight:700">cały</button>
+        <div class="z-sep"></div>
+        <button id="zRotL" aria-label="Obróć rzut w lewo 90°" title="Obróć rzut o 90° w lewo" style="font-size:17px">↺</button>
+        <button id="zRotR" aria-label="Obróć rzut w prawo 90°" title="Obróć rzut o 90° w prawo" style="font-size:17px">↻</button>
       </div>
 
       <!-- Układ A: pływający przycisk + i wysuwana szuflada Apple Maps -->
