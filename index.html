@@ -2,12 +2,12 @@
 <html lang="pl">
 <head>
 <meta charset="utf-8">
-<title>Przegląd instalacji V6</title>
+<title>Przegląd instalacji V7</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="Przegląd V6">
+<meta name="apple-mobile-web-app-title" content="Przegląd V7">
 <meta name="theme-color" content="#FFFFFF" id="metaTheme">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
@@ -18,11 +18,11 @@
 <header>
   <button id="bBack" hidden aria-label="Wstecz"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg><span>Wstecz</span></button>
   <h1 id="title">Przegląd instalacji</h1>
-  <span id="vBadge" class="vbadge">V6</span>
+  <span id="vBadge" class="vbadge">V7</span>
   <button id="bMenu" hidden>Rzuty ▾</button>
   <button id="bHdrExport" class="pri-hdr" hidden aria-label="Eksport"><svg viewBox="0 0 24 24"><path d="M12 3v12m0-12l-4 4m4-4l4 4M4 15v4a2 2 0 002 2h12a2 2 0 002-2v-4"/></svg><span>Eksport</span></button>
   <button id="bTheme" class="ic" aria-label="Przełącz motyw jasny / ciemny" title="Jasny / Ciemny"><svg id="icoTheme" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg></button>
-  <button id="bInfo" class="ic" aria-label="Informacje o wersji V6" title="O wersji V6"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4m0-4h.01"/></svg></button>
+  <button id="bInfo" class="ic" aria-label="Informacje o wersji V7" title="O wersji V7"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4m0-4h.01"/></svg></button>
   <button id="bGear" class="ic" aria-label="Ustawienia i wybór układu" title="Ustawienia i układ"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 11-4 0v-.09a1.65 1.65 0 00-1-1.51 1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 110-4h.09a1.65 1.65 0 001.51-1 1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 114 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 110 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg></button>
 </header>
 
@@ -35,7 +35,7 @@
       <img src="icons/sampel-dark.png" alt="SAMPEL Instalacje Elektryczne" class="brand-logo brand-logo-dark">
     </div>
     <div class="home-brand-meta">
-      <span class="ver-strip">Wersja V6 · offline</span>
+      <span class="ver-strip">Wersja V7 · offline</span>
       <button class="layout-pill" id="bLayQuick" title="Zmień układ interfejsu">Układ: Auto ▾</button>
     </div>
   </div>
@@ -307,6 +307,7 @@
     </div>
 
     <div id="shAlt"></div>
+    <div id="rdBox" hidden></div>
 
     <div id="shKatBox">
       <label>Kategoria</label>
@@ -352,6 +353,8 @@
 <input type="file" id="fZip" accept=".zip,application/zip" hidden>
 <input type="file" id="fBackup" accept=".zip,application/zip" hidden>
 <input type="file" id="fImg1" accept="image/*" hidden>
+<input type="file" id="fRdCam" accept="image/*" capture="environment" hidden>
+<input type="file" id="fRdGal" accept="image/*" hidden>
 <input type="file" id="fLib" accept=".tsv,.txt,text/plain,text/tab-separated-values" multiple hidden>
 </main>
 <div class="toast" id="toast"></div>
@@ -362,6 +365,7 @@
 <script src="db.js"></script>
 <script src="app.js"></script>
 <script src="tryby.js"></script>
+<script src="checklista.js"></script>
 <script src="dok.js"></script>
 <script src="raport.js"></script>
 <script src="html.js"></script>

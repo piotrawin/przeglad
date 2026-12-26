@@ -35,7 +35,23 @@ async function makeHtml() {
         if (typ === 'dokumentacja_ver') lines.push(['Weryfikacja rewizji', it.origin === 'nowa' ? 'nowa uwaga z tej rewizji' + (it.note ? ': ' + it.note : '') : [fmtPlDate(it.statusDate), it.note].filter(Boolean).join(' – ') || 'nie sprawdzono']);
       }
       if (typ === 'zanikajace') { head = f.element || 'roboty'; if (it.inst) lines.push(['Instalacja', it.inst]); lines.push(['Zakres, uwagi', it.opis || '—']); if (f.resData) lines.push(['Data odbioru', fmtPlDate(f.resData)]); }
-      if (typ === 'odbior') { head = f.element || it.inst || 'odbiór'; if (it.inst) lines.push(['Instalacja', it.inst]); if (resOf(it, typ) !== 'Odebrano' && it.kat) lines.push(['Waga uwagi', it.kat]); lines.push(['Uwagi / ustalenia', it.opis || (resOf(it, typ) === 'Odebrano' ? 'Odebrano bez uwag' : '—')]); if (f.resData) lines.push(['Data odbioru', fmtPlDate(f.resData)]); }
+      if (typ === 'odbior') {
+        const isRd = typeof isRdItem === 'function' && isRdItem(it, typ);
+        head = isRd ? rdTitle(it) : (f.element || it.inst || 'odbiór');
+        if (it.inst) lines.push(['Instalacja', it.inst]);
+        if (isRd) {
+          const st = rdStats(it);
+          lines.push(['Checklista PN-EN 61439', `Spełnione: ${st.ok}/${st.total} · Niespełnione/uwagi: ${st.totalNok} · N/D: ${st.nd}`]);
+          const rd = ensureRd(it);
+          const noks = [];
+          for (const p of RD_ALL_ITEMS) { const v = rd.pkt[p.id]; if (v && v.s === 'nok') noks.push(`${p.id} [${v.waga || p.waga}]: ${v.opis || p.t}`); }
+          rd.extra.forEach((ex, idx) => noks.push(`X${idx + 1} [${ex.waga || 'Istotna'}]: ${ex.opis || ''}`));
+          if (noks.length) lines.push(['Punkty niespełnione', noks.join('\n')]);
+        }
+        if (resOf(it, typ) !== 'Odebrano' && it.kat) lines.push(['Waga uwagi', it.kat]);
+        lines.push(['Uwagi / ustalenia', it.opis || (resOf(it, typ) === 'Odebrano' ? 'Odebrano bez uwag' : '—')]);
+        if (f.resData) lines.push(['Data odbioru', fmtPlDate(f.resData)]);
+      }
       if (typ === 'pomiary') { head = f.typ || 'pomiar'; lines.push(['Obwód / miejsce', [f.obwod, f.zab ? 'zab. ' + f.zab : ''].filter(Boolean).join(', ') || '—'], ['Wynik', pomVal(f) || '—'], ['Kryterium', kryterium(f) || '—']); if (it.opis) lines.push(['Uwagi', it.opis]); }
       if (typ === 'wizja') { head = f.element || 'element'; lines.push(['Ilość', f.ilosc ? fnum(f.ilosc) + ' ' + (f.jm || 'szt.') : '—']); if (it.inst) lines.push(['Instalacja', it.inst]); lines.push(['Opis stanu', it.opis || '—']); }
       out.push({ n: num(it.nr, 0), plan: it.planId && pls.some(p => p.id === it.planId) ? it.planId : '', x: clamp01(it.x), y: clamp01(it.y),

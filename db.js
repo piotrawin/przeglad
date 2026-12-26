@@ -145,6 +145,7 @@ async function exportFullBackup() {
     for (const it of items) {
       // nie pakujemy miniaturek – przy odtworzeniu wygenerują się same (mniejsza paczka!)
       for (const k of ['photo', 'photoOrig', 'photo2', 'photoPo']) if (it[k]) blobIds.add(it[k]);
+      if (typeof rdBlobIds === 'function') for (const bid of rdBlobIds(it)) blobIds.add(bid);
     }
     const cleanItems = items.map(it => {
       const c = Object.assign({}, it);
@@ -237,13 +238,29 @@ async function importFullBackup(file) {
       }
       const pItems = items.filter(it => it.projectId === srcP.id);
       for (const it of pItems) {
+        const nf = it.f ? JSON.parse(JSON.stringify(it.f)) : undefined;
+        if (nf && nf.rd) {
+          if (nf.rd.pkt) for (const k of Object.keys(nf.rd.pkt)) {
+            if (nf.rd.pkt[k].photo) nf.rd.pkt[k].photo = await loadBlob(nf.rd.pkt[k].photo);
+            if (nf.rd.pkt[k].photoOrig) nf.rd.pkt[k].photoOrig = await loadBlob(nf.rd.pkt[k].photoOrig);
+          }
+          if (Array.isArray(nf.rd.extra)) for (const ex of nf.rd.extra) {
+            if (ex.photo) ex.photo = await loadBlob(ex.photo);
+            if (ex.photoOrig) ex.photoOrig = await loadBlob(ex.photoOrig);
+          }
+          if (Array.isArray(nf.rd.photos)) for (const ph of nf.rd.photos) {
+            if (ph.photo) ph.photo = await loadBlob(ph.photo);
+            if (ph.photoOrig) ph.photoOrig = await loadBlob(ph.photoOrig);
+          }
+        }
         const ni = Object.assign({}, it, {
           photo: await loadBlob(it.photo),
           photoOrig: await loadBlob(it.photoOrig),
           photo2: await loadBlob(it.photo2),
           photoPo: await loadBlob(it.photoPo),
           photoThumb: null,
-          photoPoThumb: null
+          photoPoThumb: null,
+          f: nf
         });
         await put('items', ni);
       }

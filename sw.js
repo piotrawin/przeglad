@@ -1,5 +1,5 @@
-// Service worker V6 – atomowe cachowanie wersji (brak rozjazdu wersji plików przy słabym zasięgu)
-const VER = 'przeglad-v19';
+// Service worker V7 – atomowe cachowanie wersji (brak rozjazdu wersji plików przy słabym zasięgu)
+const VER = 'przeglad-v20';
 const FILES = [
   './',
   'index.html',
@@ -8,6 +8,7 @@ const FILES = [
   'db.js',
   'app.js',
   'tryby.js',
+  'checklista.js',
   'dok.js',
   'raport.js',
   'html.js',

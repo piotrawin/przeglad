@@ -1,7 +1,7 @@
 {
-  "name": "Przegląd instalacji V6",
-  "short_name": "Przegląd V6",
-  "description": "Przeglądy instalacji, weryfikacja dokumentacji projektowej PDF, pomiary, raporty PDF/HTML, eksport ZIP i pełna kopia zapasowa (V6).",
+  "name": "Przegląd instalacji V7",
+  "short_name": "Przegląd V7",
+  "description": "Przeglądy instalacji, odbiór końcowy z 24-punktową kartą rozdzielnic PN-EN 61439, weryfikacja PDF, pomiary, raporty PDF/HTML i Excel V3 (V7).",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

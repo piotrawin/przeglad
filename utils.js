@@ -2,8 +2,8 @@
 // ======================================================================
 //  Przegląd instalacji V6 – wspólne narzędzia (czyste funkcje + geometria)
 // ======================================================================
-const APP_VER = 'V6';
-const APP_VER_LABEL = 'Wersja V6 · stabilizacja i wydajność';
+const APP_VER = 'V7';
+const APP_VER_LABEL = 'Wersja V7 · odbiory i karty rozdzielnic';
 
 const $ = s => (typeof document !== 'undefined' ? document.querySelector(s) : null);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

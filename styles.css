@@ -465,4 +465,35 @@ input.big{font-size:19px;font-weight:700}
 .lay-opt.on b{color:var(--pri)}
 [data-theme="dark"] .lay-opt.on b{color:#38BDF8}
 
+/* ---- V7: Checklista odbioru rozdzielnicy elektrycznej (PN-EN 61439) */
+.rd-card{margin-top:12px;padding:11px;border:1px solid var(--line-s);border-radius:12px;background:var(--bg)}
+.rd-statbar{display:flex;justify-content:space-between;align-items:center;font-size:12.5px;gap:6px}
+.rd-sub{margin-top:8px;padding-top:8px;border-top:1px solid var(--line)}
+.rd-gal{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}
+.rd-gitem{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px;display:flex;flex-direction:column;gap:5px}
+.rd-gthumb{height:92px;border-radius:7px;background:var(--surf2) center/cover no-repeat;display:flex;align-items:center;justify-content:center;color:var(--mut);font-size:12px;cursor:pointer}
+.rd-gcap{padding:5px 7px;font-size:12px;min-height:30px}
+.rd-secs{margin-top:10px;display:flex;flex-direction:column;gap:7px}
+.rd-sec{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.rd-sec-h{display:flex;align-items:center;gap:6px;padding:8px 10px;cursor:pointer;background:var(--surf2);font-size:13px}
+.rd-chev{font-size:14px;color:var(--mut);width:14px;text-align:center}
+.rd-sec-b{padding:6px 8px;display:flex;flex-direction:column;gap:6px}
+.rd-row{padding:7px 8px;border:1px solid var(--line);border-radius:9px;background:var(--card)}
+.rd-row.is-ok{border-color:rgba(21,128,61,.35);background:rgba(21,128,61,.04)}
+.rd-row.is-nok{border-color:rgba(220,38,38,.45);background:rgba(220,38,38,.04)}
+.rd-row-top{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.rd-ptxt{font-size:12.5px;line-height:1.35;flex:1;min-width:0}
+.rd-ptxt b{color:var(--pri);margin-right:3px}
+.rd-st3{display:flex;gap:3px;flex:none}
+.rd-st3 button{min-height:28px;height:28px;padding:0 7px;font-size:11.5px;font-weight:700;border-radius:7px;background:var(--surf2);border:1px solid var(--line);color:var(--ink)}
+.rd-st3 button.on.ok{background:#2E7D32;border-color:#2E7D32;color:#fff}
+.rd-st3 button.on.nok{background:#C00000;border-color:#C00000;color:#fff}
+.rd-st3 button.on.nd{background:#64748B;border-color:#64748B;color:#fff}
+.rd-nok-box{margin-top:7px;padding:8px;border-radius:8px;background:var(--bg);border:1px dashed var(--line-s)}
+.rd-nopis{min-height:54px;font-size:12.5px;padding:6px 8px}
+.rd-pth{width:64px;height:48px;border-radius:6px;background:var(--surf2) center/cover no-repeat;border:1px solid var(--line);cursor:pointer;flex:none}
+.rd-wbtn.on.k1{background:var(--kr);border-color:var(--kr);color:#fff}
+.rd-wbtn.on.k2{background:var(--is);border-color:var(--is);color:#111}
+.rd-wbtn.on.k3{background:var(--dr);border-color:var(--dr);color:#111}
+
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}

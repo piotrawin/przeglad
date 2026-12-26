@@ -127,7 +127,10 @@ function altHead(it) {
   const f = it.f || {};
   if (P.type === 'pomiary') return f.typ || 'Pomiar – wybierz rodzaj';
   if (isDoc()) return f.element || it.inst || 'Uwaga do dokumentacji';
-  if (isOdb()) return f.element || it.inst || 'Element – nie wybrano';
+  if (isOdb()) {
+    if (typeof isRdItem === 'function' && isRdItem(it)) return rdTitle(it);
+    return f.element || it.inst || 'Element – nie wybrano';
+  }
   return f.element || (P.type === 'wizja' ? 'Element – nie wybrano' : 'Roboty – nie wybrano');
 }
 function altSub(it) {
@@ -143,6 +146,7 @@ function altSub(it) {
     return parts.join(' · ');
   }
   else if (isOdb()) {
+    if (typeof isRdItem === 'function' && isRdItem(it)) parts.push(esc(rdSummaryLine(it)));
     if (it.kat && r !== 'Odebrano') {
       const kc = KCOL[it.kat];
       parts.push(`<b style="color:${kc ? (kc[0] === '#FFE699' ? '#a16207' : kc[0]) : '#333'}">${esc(it.kat)}</b>`);
@@ -185,7 +189,7 @@ function renderAlt(it) {
   $('#shInstBox').hidden = P.type === 'pomiary';
   $('#shOpisL').textContent = mode().opisL;
   $('#shOpis').placeholder = alt ? (P.type === 'pomiary' ? 'np. pomiar przy gnieździe najdalej od rozdzielnicy' : isOdb() ? 'Opisz stan lub uwagi (przy „Odebrano” pole może zostać puste)…' : 'Opisz… (możesz dyktować – mikrofon na klawiaturze)') : 'Opisz usterkę… (na iPhonie możesz dyktować – mikrofon na klawiaturze)';
-  if (!alt) { box.innerHTML = ''; return; }
+  if (!alt) { box.innerHTML = ''; if ($('#rdBox')) { $('#rdBox').innerHTML = ''; $('#rdBox').hidden = true; } return; }
   const f = itF(it), m = mode();
   if (P.type === 'pomiary') {
     const t = PT(f.typ);
@@ -210,6 +214,7 @@ function renderAlt(it) {
       <label>${esc(m.resL)}</label>${segRes(m, f[m.resKey])}<p class="muted small" id="aResD">${f.resData ? 'Ustawiono: ' + esc(fmtDate(f.resData)) : ''}</p>`;
     if (isOdb()) syncOdbKatBox(it);
   }
+  if (typeof renderRdBox === 'function') renderRdBox(it);
 }
 
 function altSave(it, now) { scheduleSave(it, !!now); }
@@ -267,7 +272,7 @@ if ($('#shAlt')) {
   });
   $('#shAlt').addEventListener('change', e => {
     const it = editItem; if (!it || !isAlt()) return; const f = itF(it), id = e.target.id, v = e.target.value;
-    if (id === 'aEl') { f.element = v; setAltTitle(it); }
+    if (id === 'aEl') { f.element = v; setAltTitle(it); if (typeof renderRdBox === 'function') renderRdBox(it); }
     else if (id === 'aJm') f.jm = v;
     else if (id === 'aRcd') { f.rcdTyp = v; [f.limit, f.limit2] = rcdLim(f); $('#aLim').value = f.limit; $('#aLim2').value = f.limit2; pomRecalc(it); }
     else if (id === 'aKier') { f.kier = v; $('#aLim2').hidden = v !== 'range'; pomRecalc(it); }

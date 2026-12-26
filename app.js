@@ -390,7 +390,11 @@ function daneKopia(src, ver, docMode = false) {
 }
 
 async function deleteProject(pid) {
-  for (const it of await byProj('items', pid)) { for (const f of ITEM_BLOBS) await delBlob(it[f]); await del('items', it.id); }
+  for (const it of await byProj('items', pid)) {
+    for (const f of ITEM_BLOBS) await delBlob(it[f]);
+    if (typeof rdBlobIds === 'function') for (const bid of rdBlobIds(it)) await delBlob(bid);
+    await del('items', it.id);
+  }
   for (const pl of await byProj('plans', pid)) { await delBlob(pl.blobId); if (pl.prevBlobId) await delBlob(pl.prevBlobId); await del('plans', pl.id); }
   const pr = await get('projects', pid); if (pr && pr.photoObj) await delBlob(pr.photoObj);
   await del('projects', pid);
@@ -1172,6 +1176,7 @@ $('#shDel').onclick = async () => {
   ITEMS = ITEMS.filter(i => i !== it);
   $('#sheet').classList.remove('on');
   for (const f of ITEM_BLOBS) await delBlob(it[f]);
+  if (typeof rdBlobIds === 'function') for (const bid of rdBlobIds(it)) await delBlob(bid);
   await del('items', it.id);
   await touch();
   if ($('#vPlan').classList.contains('on')) renderPins(); else renderList();
@@ -1252,13 +1257,17 @@ vwArea.addEventListener('pointercancel', vwUp);
 vwArea.addEventListener('wheel', e => { e.preventDefault(); const r = vwArea.getBoundingClientRect(); vwZoomAt(e.deltaY < 0 ? 1.18 : 1 / 1.18, e.clientX - r.left, e.clientY - r.top); }, { passive: false });
 
 // ===================================================================== rysowanie na zdjęciu
-let drImg = null, drShapes = [], drTool = 'arrow', drCur = null, drPtr = null;
+let drImg = null, drShapes = [], drTool = 'arrow', drCur = null, drPtr = null, drOnSave = null;
+async function openDrawBlob(blobId, onSaved) {
+  const src = await getBlob(blobId); if (!src) { toast('Brak pliku zdjęcia'); return; }
+  const { im, u } = await loadImg(src); URL.revokeObjectURL(u);
+  drImg = im; drShapes = []; drOnSave = onSaved || null;
+  const c = $('#drawCv'); c.width = im.naturalWidth; c.height = im.naturalHeight; drRedraw();
+  $('#draw').classList.add('on');
+}
 $('#shDraw').onclick = async () => {
   const it = editItem; if (!it || !it.photo) return;
-  const src = await getBlob(it.photo); if (!src) { toast('Brak pliku zdjęcia'); return; }
-  const { im, u } = await loadImg(src); URL.revokeObjectURL(u);
-  drImg = im; drShapes = []; const c = $('#drawCv'); c.width = im.naturalWidth; c.height = im.naturalHeight; drRedraw();
-  $('#draw').classList.add('on');
+  await openDrawBlob(it.photo, null);
 };
 document.querySelectorAll('#draw [data-t]').forEach(b => b.onclick = () => { drTool = b.dataset.t; document.querySelectorAll('#draw [data-t]').forEach(x => x.classList.toggle('on', x === b)); });
 function drPt(e) { const c = $('#drawCv'), r = c.getBoundingClientRect(); return [(e.clientX - r.left) * c.width / r.width, (e.clientY - r.top) * c.height / r.height]; }
@@ -1285,15 +1294,22 @@ cv.addEventListener('pointermove', e => { if (!drCur || e.pointerId !== drPtr) r
 cv.addEventListener('pointerup', e => { if (e.pointerId !== drPtr) return; if (drCur && drCur.p.length > 1) drShapes.push(drCur); drCur = null; drPtr = null; drRedraw(); });
 cv.addEventListener('pointercancel', e => { if (e.pointerId !== drPtr) return; drCur = null; drPtr = null; drRedraw(); });
 $('#drUndo').onclick = () => { drShapes.pop(); drRedraw(); };
-function closeDraw() { $('#draw').classList.remove('on'); drImg = null; drCur = null; drPtr = null; const c = $('#drawCv'); c.width = c.height = 1; }
+function closeDraw() { $('#draw').classList.remove('on'); drImg = null; drCur = null; drPtr = null; drOnSave = null; const c = $('#drawCv'); c.width = c.height = 1; }
 $('#drX').onclick = closeDraw;
 $('#drOk').onclick = async () => {
   const it = editItem; const btn = $('#drOk'); if (!it || btn.disabled) return;
   if (!drShapes.length) { closeDraw(); return; }
   btn.disabled = true;
+  const customCb = drOnSave;
   try {
     const blob = await toBlob($('#drawCv'), 'image/jpeg', 0.88);
     const id = await putBlob(blob);
+    if (customCb) {
+      closeDraw();
+      await customCb(id);
+      toast('Oznaczenia zapisane');
+      return;
+    }
     const thId = await putThumbFromBlob(blob);
     if (!ITEMS.includes(it)) { await delBlob(id); if (thId) await delBlob(thId); return; }
     if (!it.photoOrig) it.photoOrig = it.photo; else await delBlob(it.photo);
@@ -1526,6 +1542,9 @@ async function exportZip(szablon) {
       jsonPlans.push({ id: pl.id, nazwa: pl.name, plik: fn, plik_prev: prevFn || undefined, w: pl.w, h: pl.h });
     }
     const itRows = [['uid', 'nr', 'rzut', 'x', 'y', 'instalacja', 'kategoria', 'opis', 'zdjecie', 'zdjecie2', 'status', 'data_weryf', 'notatka', 'zdjecie_po', 'pochodzenie', 'pola']];
+    const rdRows = [['uid', 'nr', 'oznaczenie', 'rzut', 'wynik', 'ok_cnt', 'nok_cnt', 'nd_cnt', 'uwagi_og']];
+    const rdPktRows = [['rd_uid', 'kod', 'sekcja', 'punkt', 'status', 'waga', 'uwaga', 'zdjecie']];
+    const rdFotoRows = [['rd_uid', 'nr', 'podpis', 'zdjecie']];
     const addPh = async (id, base, ext) => { if (!id) return ''; const b = await getBlob(id); if (!b) return ''; const fn = uniqFile(base, ext); zip.file(fn, b); return fn; };
     const jsonItems = [];
     let n = 0;
@@ -1537,12 +1556,52 @@ async function exportZip(szablon) {
       const eu = it.exportUid || it.id;
       const st = statOf(it), org = isVer() ? (it.origin === 'nowa' ? 'nowa' : 'baza') : '';
       const katOut = isDoc() ? ((it.f && it.f.klasyf) || it.kat || '') : it.kat;
+      let polaExp = it.f ? JSON.parse(JSON.stringify(it.f)) : null;
+      if (typeof isRdItem === 'function' && isRdItem(it) && polaExp && polaExp.rd) {
+        const rd = polaExp.rd, rSt = rdStats(it);
+        const plObj = PLANS.find(p => p.id === it.planId);
+        const ozn = (rd.ozn || ('#' + num(it.nr, 0))).trim();
+        rdRows.push([eu, it.nr, ozn, plObj ? plObj.name : '', resOf(it) || rSt.verdict || '', rSt.ok, rSt.totalNok, rSt.nd, it.opis || '']);
+        let fIdx = 0;
+        if (Array.isArray(rd.photos)) {
+          for (const ph of rd.photos) {
+            fIdx++;
+            const fn = await addPh(ph.photo, 'rozdzielnice/RD' + pad(it.nr) + '_f' + fIdx, '.jpg');
+            ph.photo = fn; delete ph.photoOrig;
+            if (fn) rdFotoRows.push([eu, fIdx, ph.caption || ('Zdjęcie ' + fIdx), fn]);
+          }
+        }
+        if (rd.pkt && typeof rd.pkt === 'object') {
+          for (const p of RD_ALL_ITEMS) {
+            const v = rd.pkt[p.id] || {};
+            const fn = v.photo ? await addPh(v.photo, 'rozdzielnice/RD' + pad(it.nr) + '_' + p.id, '.jpg') : '';
+            if (rd.pkt[p.id]) { rd.pkt[p.id].photo = fn; delete rd.pkt[p.id].photoOrig; }
+            rdPktRows.push([eu, p.id, p.secTitle, p.t, rdStatusLabel(v.s || ''), v.s === 'nok' ? (v.waga || p.waga) : '', v.s === 'nok' ? (v.opis || '') : '', fn]);
+          }
+        }
+        if (Array.isArray(rd.extra)) {
+          let eIdx = 0;
+          for (const ex of rd.extra) {
+            eIdx++;
+            const fn = ex.photo ? await addPh(ex.photo, 'rozdzielnice/RD' + pad(it.nr) + '_ex' + eIdx, '.jpg') : '';
+            ex.photo = fn; delete ex.photoOrig;
+            rdPktRows.push([eu, 'X' + eIdx, 'Uwagi spoza listy', 'Uwaga dodatkowa #' + eIdx, 'Niespełnione', ex.waga || 'Istotna', ex.opis || '', fn]);
+          }
+        }
+      }
+      // dla uwagi.tsv w trybie odbior zapisujemy lekkie pola (element, wynik, oznaczenie) bez wielkiego obiektu rd
+      const polaTsv = polaExp ? (polaExp.rd ? { element: polaExp.element, wynik: polaExp.wynik, oznaczenie: polaExp.rd.ozn || '' } : polaExp) : null;
       itRows.push([eu, it.nr, it.planId || '', it.planId ? clamp01(it.x).toFixed(5) : '', it.planId ? clamp01(it.y).toFixed(5) : '', it.inst, katOut, it.opis, f,
-        f2, st, isVer() ? fmtPlDate(it.statusDate) : '', isVer() ? (it.note || '') : '', fp, org, it.f ? JSON.stringify(it.f) : '']);
-      jsonItems.push({ pola: it.f || null, uid: eu, nr: it.nr, rzut: it.planId, x: it.x, y: it.y, instalacja: it.inst, kategoria: katOut, opis: it.opis, zdjecie: f,
+        f2, st, isVer() ? fmtPlDate(it.statusDate) : '', isVer() ? (it.note || '') : '', fp, org, polaTsv ? JSON.stringify(polaTsv) : '']);
+      jsonItems.push({ pola: polaExp, uid: eu, nr: it.nr, rzut: it.planId, x: it.x, y: it.y, instalacja: it.inst, kategoria: katOut, opis: it.opis, zdjecie: f,
         zdjecie2: f2, status: isVer() ? (it.status || '') : '', statusData: it.statusDate || 0, notatka: it.note || '', zdjecie_po: fp, pochodzenie: org, photoAuto: !!it.photoAuto });
     }
     zip.file('uwagi.tsv', tsvFile(itRows));
+    if (rdRows.length > 1) {
+      zip.file('rozdzielnice.tsv', tsvFile(rdRows));
+      zip.file('rozdzielnice_pkt.tsv', tsvFile(rdPktRows));
+      zip.file('rozdzielnice_foto.tsv', tsvFile(rdFotoRows));
+    }
     zip.file('rzuty.tsv', tsvFile(planRows));
     zip.file('biblioteka.tsv', tsvFile([['haslo', 'instalacja', 'kategoria', 'opis']].concat(SET.bibl.map(b => [b.skrot, b.inst, b.kat, b.opis]))));
     zip.file('instalacje.tsv', tsvFile([['instalacja']].concat(SET.inst.map(i => [i]))));
@@ -1561,7 +1620,7 @@ async function exportZip(szablon) {
     if (szablon) await offerFile(blob, name, 'application/zip',
       `<b>${esc(name)}</b><br><span class="muted">Szablon: ${PLANS.length} arkuszy/rzutów, bez uwag</span><br><span class="muted small">Zapisz na iCloud Drive / Dysku Google. Na innym urządzeniu: „Importuj paczkę” → powstanie nowy projekt z gotowymi arkuszami.</span>`, null);
     else await offerFile(blob, name, 'application/zip',
-      `<b>${esc(name)}</b><br><span class="muted">${isVer() ? 'Weryfikacja ' + esc(rewTxt(P.rew)) + ' · ' : ''}${ITEMS.length} ${esc(mode().items)} · ${PLANS.length} ${isDoc() ? 'arkuszy' : 'rzutów'}</span><span class="muted small">${ALT_OTHER.includes(P.type) ? '' : warn}</span><br><span class="muted small">${(P.type === 'pomiary' || P.type === 'wizja') ? 'Kopia zapasowa / przeniesienie na inne urządzenie („Importuj”). Raport tego rodzaju robisz w aplikacji: Eksport → Raport PDF.' : 'Możesz zaimportować tę paczkę na komputerze w aplikacji V6 (do edycji uwag i wydruku PDF/HTML) albo w Excelu V2: START → „Wczytaj paczkę z aplikacji (ZIP)”.'}</span>`,
+      `<b>${esc(name)}</b><br><span class="muted">${isVer() ? 'Weryfikacja ' + esc(rewTxt(P.rew)) + ' · ' : ''}${ITEMS.length} ${esc(mode().items)} · ${PLANS.length} ${isDoc() ? 'arkuszy' : 'rzutów'}${rdRows.length > 1 ? ' · ' + (rdRows.length - 1) + ' rozdzielnic' : ''}</span><span class="muted small">${ALT_OTHER.includes(P.type) ? '' : warn}</span><br><span class="muted small">${(P.type === 'pomiary' || P.type === 'wizja') ? 'Kopia zapasowa / przeniesienie na inne urządzenie („Importuj”). Raport tego rodzaju robisz w aplikacji: Eksport → Raport PDF.' : 'Możesz zaimportować tę paczkę w aplikacji V7 (na innym urządzeniu) albo w Excelu V3: START → „Wczytaj paczkę z aplikacji (ZIP)”.'}</span>`,
       async () => { proj.lastExport = Date.now(); await put('projects', proj); });
   } catch (err) { dlgClose(); await info('Eksport nie powiódł się', err.message); }
 }
@@ -1638,11 +1697,17 @@ $('#fZip').onchange = async e => {
         }
         else origin = u.pochodzenie === 'nowa' ? 'nowa' : 'baza';
       }
+      let fImp = ALT.includes(ptype) && u.pola && typeof u.pola === 'object' && !Array.isArray(u.pola) ? JSON.parse(JSON.stringify(u.pola)) : undefined;
+      if (fImp && fImp.rd) {
+        if (Array.isArray(fImp.rd.photos)) for (const ph of fImp.rd.photos) { ph.photo = await ld(ph.photo); ph.photoOrig = null; }
+        if (fImp.rd.pkt && typeof fImp.rd.pkt === 'object') for (const k of Object.keys(fImp.rd.pkt)) { if (fImp.rd.pkt[k].photo) fImp.rd.pkt[k].photo = await ld(fImp.rd.pkt[k].photo); fImp.rd.pkt[k].photoOrig = null; }
+        if (Array.isArray(fImp.rd.extra)) for (const ex of fImp.rd.extra) { if (ex.photo) ex.photo = await ld(ex.photo); ex.photoOrig = null; }
+      }
       await put('items', { id: uid(), exportUid: String(u.uid || uid()), projectId: pid, nr: num(u.nr, n), planId: u.rzut ? map[u.rzut] || null : null,
         x: clamp01(u.x), y: clamp01(u.y), inst: String(u.instalacja || ''), kat: KATS.includes(u.kategoria) ? u.kategoria : String(u.kategoria || ''), opis: String(u.opis || ''),
         photo: ph, photoOrig: null, photoThumb: null, photo2: ph2, photoPo: phPo, photoPoThumb: null, photoAuto: !!u.photoAuto,
         origin, status, statusDate: sdate, note: String(u.notatka || ''),
-        f: ALT.includes(ptype) && u.pola && typeof u.pola === 'object' && !Array.isArray(u.pola) ? u.pola : undefined, created: Date.now(), updated: Date.now() });
+        f: fImp, created: Date.now(), updated: Date.now() });
     }
     const bf = zip.file('biblioteka.tsv'); if (bf) mergeLib(parseTsv(await bf.async('string')).slice(1));
     const inf = zip.file('instalacje.tsv');

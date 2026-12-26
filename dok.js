@@ -409,19 +409,16 @@ function pickPdfImportOpts(files) {
   });
 }
 
-// ====================================================================== okno INFO V6
+// ====================================================================== okno INFO V7
 if ($('#bInfo')) {
   $('#bInfo').onclick = () => {
-    dlg(`<h3>Przegląd instalacji – wersja V6</h3>
-      <p class="muted small">Nowości i poprawki w V6 (wygląd Swiss Engineering + 3 przełączane układy pod iPhone i iPad):</p>
+    dlg(`<h3>Przegląd instalacji – wersja V7</h3>
+      <p class="muted small"><b>Zalecany szablon Excel:</b> <code>Raport przeglądu instalacji elektrycznych_V3.xlsm</code> (zakładka ROZDZIELNICE + 4 tryby).</p>
       <ul class="info-list">
-        <li><b>Nowy interfejs Swiss Engineering + tryb ciemny Dark CAD:</b> czytelna szwajcarska typografia, ikony SVG, Ustawienia schowane pod ikoną <b>⚙️</b> oraz 1-klikowy przełącznik <b>☀️/🌙</b> w nagłówku (do ciemnych rozdzielni i wieczornej pracy z PDF).</li>
-        <li><b>Przełącznik układów (w ⚙️ — zapamiętywany osobno na każdym urządzeniu):</b> <b>Auto</b> (iPad poziomo → Split-View, iPhone → Kciuk), <b>Układ A · Kciuk</b> (Apple Maps: dolny Tab Bar, FAB +, wysuwana szuflada na rzucie), <b>Układ B · Split-View Pro</b> (iPad: rzut + panel listy i karta edycji obok siebie bez zasłaniania + pasek narzędzi CAD) oraz <b>Układ C · Szybki Teren</b> (pasek trybów, zakładki kondygnacji u dołu i centralny przycisk + Dodaj).</li>
-        <li><b>Szybsza obsługa karty i listy:</b> kompaktowy układ zdjęcia z przyciskami obok, szybkie chipy 4 ostatnio używanych instalacji, 2 zakładki <b>Weryfikacja PO / Usterka PRZED</b> (bez przewijania), chipy filtrów na liście oraz 1-tap przełącznik statusu na liście.</li>
-        <li><b>Nowy tryb „Odbiór końcowy instalacji”:</b> weryfikacja wykonanych instalacji (rozdzielnice, oprawy, ppoż., dokumentacja) z oceną <i>Odebrano / Odebrano z uwagami / Nie odebrano</i>, warunkową wagą uwagi (Krytyczna/Istotna/Drobna), ogólnym werdyktem, 2 podpisami w PDF oraz weryfikacją poprawek po odbiorze.</li>
-        <li><b>Obracanie wgranych rzutów i arkuszy PDF (90° ↺/↻):</b> dostępne w każdym trybie bezpośrednio z widoku rzutu (prawy dolny róg) oraz z listy arkuszy – obraca rysunek razem z pinezkami, chmurkami, prostokątami i starą rewizją.</li>
-        <li><b>Pełna kopia zapasowa całości (1 kliknięcie):</b> w <b>⚙️ Ustawieniach</b> zapiszesz i przywrócisz wszystkie projekty, rzuty, zdjęcia, bibliotekę oraz dane inspektora i logo w jednym pliku ZIP (bez kluczy API).</li>
-        <li><b>Wydajność i poprawki stabilności:</b> automatyczne lekkie miniaturki na liście, 2-palcowy zoom także podczas rysowania chmurek, pinch-zoom na podglądzie zdjęcia, odporność PDF na emoji, lokalne daty PL, bezpieczniejszy Redaktor AI (nagłówek HTTP, paczkowanie po 25 uwag), atomowy cache offline.</li>
+        <li><b>Nowość V7 – Checklista odbioru rozdzielnicy elektrycznej (PN-EN 61439 + PN-HD 60364):</b> w trybie <i>Odbiór końcowy instalacji</i> po wybraniu elementu <i>Rozdzielnica elektryczna</i> pojawia się 24-punktowa karta kontrolna w 4 kategoriach (Dokumentacja, Obudowa/montaż, Aparatura/oprzewodowanie, Ochrona/bezpieczeństwo) ze stanami <b>Spełnione / Niespełnione / N/D</b>.</li>
+        <li><b>Sprytne funkcje terenowe dla rozdzielnic:</b> 1-klikowe <b>„Sekcja OK”</b>, automatyczne wyliczanie wyniku rozdzielnicy, wielokrotne zdjęcia dokumentujące rozdzielnicę (z podpisami i rysowaniem strzałek), zdjęcia/wagi/opisy przy każdym punkcie <b>NOK</b>, sekcja <b>„+ Inna uwaga spoza listy”</b> oraz <b>klonowanie szablonu rozdzielnicy („Powiel…”)</b> dla powtarzalnych rozdzielnic piętrowych.</li>
+        <li><b>Osobny mini-raport PDF dla każdej rozdzielnicy + eksport do Excela V3:</b> w raporcie odbiorowym lub jako osobny plik PDF generuje się pełna <b>Karta odbioru rozdzielnicy</b> (wszystkie 24 punkty + galeria zdjęć), a paczka ZIP zawiera dedykowane tabele dla zakładki <code>ROZDZIELNICE</code> w Excelu V3.</li>
+        <li><b>Wszystko z V6 w pakiecie:</b> wygląd Swiss Pro + Dark CAD z adaptacyjnym logo SAMPEL, 3 układy (Auto / A Kciuk / B Split-View / C Teren), obracanie rzutów/PDF o 90° (↺/↻), pełna kopia zapasowa ZIP, atomowy cache offline i Redaktor AI.</li>
       </ul>
       <div class="row" style="margin-top:14px"><button class="pri grow" id="dClose">Zamknij</button></div>`);
     $('#dClose').onclick = dlgClose;

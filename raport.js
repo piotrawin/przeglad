@@ -67,21 +67,31 @@ async function daneDialog() {
 // ---------------------------------------------------------------- menu eksportu
 async function exportMenu() {
   if (!ITEMS.length && !PLANS.length) { toast('Nic do eksportu'); return; }
-  const a = await choose('Eksport', P.name, [
-    ['pdf', 'Raport PDF', 'gotowy raport z telefonu / iPada: strona tytułowa, zestawienie, rzuty z pinezkami, zdjęcia'],
-    ['zip', 'Paczka ZIP', ALT_OTHER.includes(P.type) ? 'kopia zapasowa / przeniesienie na inne urządzenie' : 'do edycji na komputerze (aplikacja V6 / Excel) i kopia zapasowa']]);
-  if (a === 'pdf') pdfDialog(); else if (a === 'zip') exportZip(false);
+  const rdList = typeof isRdItem === 'function' ? ITEMS.filter(i => isRdItem(i)) : [];
+  const opts = [
+    ['pdf', 'Raport PDF', 'gotowy raport z telefonu / iPada: strona tytułowa, zestawienie, rzuty z pinezkami, zdjęcia' + (rdList.length ? ' + karty rozdzielnic' : '')],
+  ];
+  if (rdList.length) {
+    opts.push(['rdpdf', `Osobny raport: Karty rozdzielnic PDF (${rdList.length})`, 'tylko mini-raporty odbioru rozdzielnic (wszystkie 24 pkt PN-EN 61439 + zdjęcia) jako osobny PDF']);
+  }
+  opts.push(['zip', 'Paczka ZIP', (P.type === 'pomiary' || P.type === 'wizja') ? 'kopia zapasowa / przeniesienie na inne urządzenie' : 'do Excela V3 (w tym zakładka ROZDZIELNICE) lub przeniesienia na inne urządzenie']);
+  const a = await choose('Eksport', P.name, opts);
+  if (a === 'pdf') pdfDialog();
+  else if (a === 'rdpdf') makeSwitchboardsPdf(rdList);
+  else if (a === 'zip') exportZip(false);
 }
 function pdfDialog() {
-  const o = Object.assign({ tyt: true, zest: true, rzuty: true, foto: true, kol: 2, jak: 'std', rzutJak: 'std', html: false }, SET.pdf || {});
+  const o = Object.assign({ tyt: true, zest: true, rzuty: true, foto: true, rdKarty: true, kol: 2, jak: 'std', rzutJak: 'std', html: false }, SET.pdf || {});
   const verOrPom = isVer() || P.type === 'pomiary';
   const doc = isDoc();
+  const hasRd = typeof isRdItem === 'function' && ITEMS.some(i => isRdItem(i));
   dlg(`<h3>Raport PDF</h3>
     <div class="checks">
       <label><input type="checkbox" id="pT" ${o.tyt ? 'checked' : ''}> Strona tytułowa</label>
       <label><input type="checkbox" id="pZ" ${o.zest ? 'checked' : ''}> Zestawienie (tabela)</label>
       <label><input type="checkbox" id="pR" ${o.rzuty ? 'checked' : ''}> ${doc ? 'Arkusze z uwagami (tylko strony z uwagami)' : 'Rzuty z pinezkami'}</label>
       <label><input type="checkbox" id="pF" ${o.foto ? 'checked' : ''}> ${doc ? 'Wycinki z dokumentacji i zdjęcia' : 'Dokumentacja fotograficzna'}${P.type === 'pomiary' ? ' (tylko pomiary ze zdjęciem)' : ''}</label>
+      ${hasRd ? `<label><input type="checkbox" id="pRD" ${o.rdKarty !== false ? 'checked' : ''}> Karty odbioru rozdzielnic (załączniki 24 pkt + zdjęcia)</label>` : ''}
       <label><input type="checkbox" id="pH" ${o.html ? 'checked' : ''}> Utwórz też plik HTML (nawigacyjny: arkusze z zaznaczeniami, podgląd po kliknięciu)</label>
     </div>
     ${verOrPom ? '' : `<label>Układ zdjęć / wycinków</label><div class="seg" id="pK"><button data-k="2" class="${o.kol == 2 ? 'on' : ''}">2 w wierszu (6 na stronę)</button><button data-k="1" class="${o.kol == 1 ? 'on' : ''}">1 w wierszu – duże</button></div>`}
@@ -93,7 +103,7 @@ function pdfDialog() {
   $('#dlgIn').onclick = e => { const b = e.target.closest('#pK button, #pJ button, #pRJ button'); if (!b) return; b.parentNode.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); };
   $('#pGo').onclick = () => {
     const k = document.querySelector('#pK .on'), j = document.querySelector('#pJ .on'), rj = document.querySelector('#pRJ .on');
-    SET.pdf = { tyt: $('#pT').checked, zest: $('#pZ').checked, rzuty: $('#pR').checked, foto: $('#pF').checked, html: $('#pH').checked, kol: k ? +k.dataset.k : 2, jak: j ? j.dataset.j : 'std', rzutJak: rj ? rj.dataset.rj : 'std' }; saveSet();
+    SET.pdf = { tyt: $('#pT').checked, zest: $('#pZ').checked, rzuty: $('#pR').checked, foto: $('#pF').checked, rdKarty: $('#pRD') ? $('#pRD').checked : true, html: $('#pH').checked, kol: k ? +k.dataset.k : 2, jak: j ? j.dataset.j : 'std', rzutJak: rj ? rj.dataset.rj : 'std' }; saveSet();
     makePdf(SET.pdf);
   };
 }
@@ -284,7 +294,14 @@ async function makePdf(o) {
           if (typ === 'usterki') return { c: [it.nr, it.inst, it.opis, it.kat, plName(it)], fill: [null, null, null, fill, null], col: [null, null, null, fc, null] };
           if (typ === 'weryfikacja') { const sd = fmtPlDate(it.statusDate); return { c: [it.nr, it.inst, it.opis, r, it.origin === 'nowa' ? 'stwierdzona podczas weryfikacji' : [sd, it.note].filter(Boolean).join(' – ')], fill: [fill, null, null, fill, null], col: [fc, null, null, fc, null] }; }
           if (typ === 'zanikajace') return { c: [it.nr, [f.element, it.inst].filter(Boolean).join('\n'), it.opis, plName(it), r], fill: [null, null, null, null, fill], col: [null, null, null, null, fc] };
-          if (typ === 'odbior') { const kw = r !== 'Odebrano' ? (it.kat || '') : ''; const kc = kw && KCOL[kw] ? KCOL[kw] : null; return { c: [it.nr, [f.element, it.inst].filter(Boolean).join('\n'), it.opis || (r === 'Odebrano' ? 'Bez uwag' : ''), plName(it), kw || '—', r], fill: [null, null, null, null, kc ? kc[0] : null, fill], col: [null, null, null, null, kc ? kc[1] : null, fc] }; }
+          if (typ === 'odbior') {
+            const kw = r !== 'Odebrano' ? (it.kat || '') : '';
+            const kc = kw && KCOL[kw] ? KCOL[kw] : null;
+            const isRd = typeof isRdItem === 'function' && isRdItem(it, typ);
+            const elCol = isRd ? (rdTitle(it) + (it.inst ? '\n' + it.inst : '')) : [f.element, it.inst].filter(Boolean).join('\n');
+            const opCol = isRd ? (rdSummaryLine(it) + (it.opis ? '\n' + it.opis : '')) : (it.opis || (r === 'Odebrano' ? 'Bez uwag' : ''));
+            return { c: [it.nr, elCol, opCol, plName(it), kw || '—', r], fill: [null, null, null, null, kc ? kc[0] : null, fill], col: [null, null, null, null, kc ? kc[1] : null, fc] };
+          }
           if (typ === 'pomiary') return { c: [it.nr, f.typ || '', [f.obwod, f.zab ? 'zab. ' + f.zab : ''].filter(Boolean).join(', ') + (it.opis ? '\n' + it.opis : ''), pomVal(f), kryterium(f), r, plName(it)], fill: [null, null, null, null, null, fill, null], col: [null, null, null, null, null, fc, null] };
           if (typ === 'dokumentacja') return { c: [it.nr, [f.element, it.inst].filter(Boolean).join('\n'), f.ref || (it.planId ? plName(it) : 'Uwaga ogólna'), it.opis, r], fill: [null, null, null, null, fill], col: [null, null, null, null, fc] };
           if (typ === 'dokumentacja_ver') { const sd = fmtPlDate(it.statusDate); return { c: [it.nr, [f.element, it.inst, f.ref || (it.planId ? plName(it) : 'Uwaga ogólna')].filter(Boolean).join('\n'), it.opis, r, it.origin === 'nowa' ? 'nowa uwaga z tej rewizji' : [sd, it.note].filter(Boolean).join(' – ')], fill: [fill, null, null, fill, null], col: [fc, null, null, fc, null] }; }
@@ -394,6 +411,15 @@ async function makePdf(o) {
           for (let j = 0; j < row.length; j++) { k++; prog('Zdjęcia ' + k + ' z ' + list.length, 0.3 + 0.65 * k / list.length); await drawCard(row[j], MG + j * (cw + gap), R.y); }
           R.y += h + gap;
         }
+      }
+    }
+
+    // ---------- karty odbioru rozdzielnic elektrycznych (załączniki / mini-raporty 24 pkt)
+    if (o.rdKarty !== false && typeof isRdItem === 'function') {
+      const rdItems = items.filter(i => isRdItem(i, typ));
+      for (let ri = 0; ri < rdItems.length; ri++) {
+        prog('Karta rozdzielnicy ' + (ri + 1) + ' z ' + rdItems.length, 0.92 + 0.05 * ri / Math.max(1, rdItems.length));
+        await drawSwitchboardPages(R, emb, rdItems[ri], plName, D, true);
       }
     }
 
@@ -588,3 +614,171 @@ function aiDialog() {
 }
 
 function waitDlgClosed() { return new Promise(res => { const t = setInterval(() => { if (!$('#dlg').classList.contains('on')) { clearInterval(t); res(); } }, 250); }); }
+
+// ====================================================================== Karta odbioru rozdzielnicy (mini-raport PDF)
+async function drawSwitchboardPages(R, emb, it, plName, D, asAnnex = false) {
+  const rd = ensureRd(it), st = rdStats(it);
+  const res = resOf(it, 'odbior') || st.verdict || 'Nie oceniono';
+  const rCol = (ODB_RES.find(x => x[0] === res) || [null, '#1F3864'])[1];
+  R.add();
+  R.h1((asAnnex ? 'ZAŁĄCZNIK – ' : '') + 'KARTA ODBIORU ROZDZIELNICY: ' + (rd.ozn || ('#' + num(it.nr, 0))).toUpperCase());
+
+  // pasek meta + werdykt
+  const metaH = 44;
+  R.rect(MG, R.y, R.cw, metaH, { f: '#F7F9FC', st: LINE });
+  R.text('Rozdzielnica: ' + rdTitle(it) + (D.dObiekt ? '   ·   Obiekt: ' + D.dObiekt : ''), MG + 8, R.y + 6, { s: 10, b: true, c: NAVY });
+  R.text('Lokalizacja / rzut: ' + plName(it) + '   ·   Pozycja nr ' + num(it.nr, 0) + '   ·   Data: ' + (D.dDataPrz || fmtPlDate(Date.now())), MG + 8, R.y + 19, { s: 8.8, c: '#404040' });
+  R.text(`Podsumowanie (PN-EN 61439): Spełnione: ${st.ok}/${st.total}   ·   Niespełnione / uwagi: ${st.totalNok}   ·   Nie dotyczy: ${st.nd}` + (st.unset ? `   ·   Nie sprawdzono: ${st.unset}` : ''), MG + 8, R.y + 31, { s: 8.8, b: true, c: st.totalNok ? '#C00000' : '#2E7D32' });
+  const bw = Math.max(96, R.w(res, 9, true) + 18);
+  R.rect(MG + R.cw - bw - 6, R.y + 6, bw, 18, { f: rCol });
+  R.text(res, MG + R.cw - bw - 6, R.y + 9.5, { s: 9, b: true, c: '#fff', al: 'c', w: bw });
+  R.y += metaH + 8;
+
+  // tabela wszystkich 24 punktów pogrupowana na 4 sekcje
+  const cols = [
+    { h: 'Kod', w: 0.07, al: 'c' },
+    { h: 'Punkt kontrolny (PN-EN 61439 / PN-HD 60364)', w: 0.51 },
+    { h: 'Status', w: 0.16, al: 'c' },
+    { h: 'Uwagi / waga', w: 0.26 }
+  ];
+  const rows = [];
+  for (const sec of RD_SECTIONS) {
+    rows.push({
+      c: ['', sec.title.toUpperCase(), '', ''],
+      fill: ['#DDEBF7', '#DDEBF7', '#DDEBF7', '#DDEBF7'],
+      col: [NAVY, NAVY, NAVY, NAVY]
+    });
+    for (const p of sec.items) {
+      const v = rd.pkt[p.id] || {};
+      const sc = rdStatusColor(v.s || '');
+      const uwTxt = v.s === 'nok'
+        ? ('[' + (v.waga || p.waga) + '] ' + (v.opis || 'Wymaga poprawy'))
+        : (v.s === 'ok' ? 'OK' : v.s === 'nd' ? '—' : '');
+      rows.push({
+        c: [p.id, p.t, rdStatusLabel(v.s || ''), uwTxt],
+        fill: [null, null, sc[0], null],
+        col: [NAVY, '#000', sc[1], v.s === 'nok' ? '#991B1B' : '#404040']
+      });
+    }
+  }
+  if (rd.extra.length) {
+    rows.push({
+      c: ['', 'E. UWAGI DODATKOWE SPOZA CHECKLISTY', '', ''],
+      fill: ['#FEE2E2', '#FEE2E2', '#FEE2E2', '#FEE2E2'],
+      col: ['#991B1B', '#991B1B', '#991B1B', '#991B1B']
+    });
+    rd.extra.forEach((ex, i) => {
+      rows.push({
+        c: ['X' + (i + 1), ex.opis || '(brak opisu)', 'Niespełnione', '[' + (ex.waga || 'Istotna') + ']'],
+        fill: [null, null, '#C00000', null],
+        col: ['#991B1B', '#000', '#fff', '#991B1B']
+      });
+    });
+  }
+  pdfTable(R, cols, rows);
+
+  // uwagi ogólne rozdzielnicy
+  if ((it.opis || '').trim()) {
+    R.y += 6;
+    const oh = R.paraH(it.opis, R.cw - 14, { s: 9 }) + 20;
+    R.need(oh + 4);
+    R.rect(MG, R.y, R.cw, oh, { f: '#F7F9FC', st: LINE });
+    R.text('UWAGI OGÓLNE DO ROZDZIELNICY:', MG + 7, R.y + 4, { s: 8.5, b: true, c: NAVY });
+    R.para(it.opis, MG + 7, R.y + 16, R.cw - 14, { s: 9 });
+    R.y += oh + 6;
+  }
+
+  // galeria wszystkich zdjęć rozdzielnicy (ogólne + zdjęcia przy NOK + zdjęcia spoza listy)
+  const pics = [];
+  if (it.photo) pics.push({ id: it.photo, cap: 'Zdjęcie główne – ' + rdTitle(it), badge: 'OGÓLNE', bg: NAVY });
+  if (it.photo2) pics.push({ id: it.photo2, cap: 'Zdjęcie kontekstowe', badge: 'KONTEKST', bg: '#475569' });
+  for (const ph of rd.photos) if (ph.photo) pics.push({ id: ph.photo, cap: ph.caption || 'Dokumentacja rozdzielnicy', badge: 'ROZDZIELNICA', bg: NAVY });
+  for (const p of RD_ALL_ITEMS) {
+    const v = rd.pkt[p.id];
+    if (v && v.s === 'nok' && v.photo) pics.push({ id: v.photo, cap: `${p.id} [${v.waga || p.waga}]: ${v.opis || p.t}`, badge: 'NOK ' + p.id, bg: '#C00000' });
+  }
+  rd.extra.forEach((ex, i) => {
+    if (ex.photo) pics.push({ id: ex.photo, cap: `Uwaga X${i + 1} [${ex.waga || 'Istotna'}]: ${ex.opis || ''}`, badge: 'UWAGA X' + (i + 1), bg: '#C00000' });
+  });
+
+  if (pics.length) {
+    R.y += 8;
+    R.need(190);
+    R.text(`DOKUMENTACJA FOTOGRAFICZNA ROZDZIELNICY (${pics.length} zdj.)`, MG, R.y, { s: 10, b: true, c: NAVY });
+    R.y += 14;
+    const gap = 10, cw = (R.cw - gap) / 2, phH = cw * 0.7;
+    for (let i = 0; i < pics.length; i += 2) {
+      const pair = pics.slice(i, i + 2);
+      const ths = pair.map(pc => Math.min(44, R.paraH(pc.cap, cw - 8, { s: 8.5 }) + 8));
+      const h = 15 + phH + Math.max(...ths) + 6;
+      if (!R.fits(h)) R.add();
+      for (let j = 0; j < pair.length; j++) {
+        const pc = pair[j], x = MG + j * (cw + gap), y = R.y;
+        R.rect(x, y, cw, h, { st: LINE });
+        R.rect(x, y, cw, 14, { f: pc.bg });
+        R.text(pc.badge, x + 5, y + 3, { s: 8, b: true, c: '#fff' });
+        const im = await emb(pc.id, 1400);
+        if (im) R.img(im, x + 3, y + 16, cw - 6, phH);
+        R.para(pc.cap, x + 4, y + 18 + phH, cw - 8, { s: 8.5, max: h - phH - 22 });
+      }
+      R.y += h + 8;
+    }
+  }
+}
+
+async function makeSwitchboardsPdf(rdItems) {
+  const list = (rdItems && rdItems.length) ? rdItems : ITEMS.filter(i => isRdItem(i));
+  if (!list.length) { toast('Brak rozdzielnic elektrycznych do wydruku'); return; }
+  dlg('<h3>Tworzenie kart rozdzielnic PDF…</h3><div class="prog"><i id="pg"></i></div><p class="muted" id="pgT">Ładowanie…</p>');
+  const prog = (t, f) => { const a = $('#pgT'), b = $('#pg'); if (a) a.textContent = t; if (b && f != null) b.style.width = Math.round(f * 100) + '%'; };
+  try {
+    await loadPdfLibs();
+    const fetchBuf = async u => { const r = await fetch(u); if (!r.ok) throw new Error('brak czcionki ' + u); return r.arrayBuffer(); };
+    const doc = await PDFLib.PDFDocument.create(); doc.registerFontkit(window.fontkit);
+    const fr = await doc.embedFont(await fetchBuf('fonts/Carlito-Regular.ttf'), { subset: true });
+    const fb = await doc.embedFont(await fetchBuf('fonts/Carlito-Bold.ttf'), { subset: true });
+    const R = new PB(doc, fr, fb);
+    const D = Object.assign({}, inspDane(), P.dane || {});
+    const dPrz = D.dDataPrz || fmtPlDate(P.created);
+    const plName = it => { const p = PLANS.find(x => x.id === it.planId); return p ? p.name : '—'; };
+    const cache = new Map();
+    const emb = async (id, max) => {
+      if (!id) return null; const key = id + '|' + max; if (cache.has(key)) return cache.get(key);
+      let b = await getBlob(id); if (!b) return null;
+      if (max) b = (await shrink(b, max, 0.82)).blob;
+      let im = null;
+      try { im = await doc.embedJpg(new Uint8Array(await b.arrayBuffer())); } catch (e) { const s2 = await shrink(b, 2000, 0.85); im = await doc.embedJpg(new Uint8Array(await s2.blob.arrayBuffer())); }
+      cache.set(key, im); return im;
+    };
+    for (let i = 0; i < list.length; i++) {
+      prog(`Rozdzielnica ${i + 1} z ${list.length}: ${rdTitle(list[i])}`, 0.1 + 0.8 * i / list.length);
+      await drawSwitchboardPages(R, emb, list[i], plName, D, false);
+    }
+    // podpisy na końcu ostatniej strony
+    R.need(66);
+    const sy = R.bottom - 58, sig = (sx, w, lab, name) => { R.line(sx, sy + 30, sx + w, sy + 30, '#808080', 0.6); R.text(lab, sx, sy + 34, { s: 8.5, c: GRAY }); if (name) R.text(name, sx, sy + 44, { s: 9 }); };
+    R.text((D.dMiejsc ? D.dMiejsc + ', ' : '') + 'dnia ' + isoToPl(today()), MG, sy, { s: 9, c: '#404040' });
+    const sw = (R.cw - 40) / 2;
+    sig(MG, sw, 'Inspektor nadzoru (podpis)', D.dInspektor);
+    sig(MG + sw + 40, sw, 'Kierownik robót / wykonawca (podpis)', D.dKierownik);
+
+    // nagłówki i stopki
+    const n = R.pages.length;
+    const hdr = 'KARTY ODBIORU ROZDZIELNIC ELEKTRYCZNYCH' + (D.dObiekt ? '  –  ' + D.dObiekt : '');
+    R.pages.forEach((pg, i) => {
+      R.page = pg; R.pw = pg.getWidth(); R.ph = pg.getHeight(); const cw = R.pw - 2 * MG;
+      R.text(R.wrap(hdr, 8.5, cw - 120)[0], MG, MG - 14, { s: 8.5, c: GRAY });
+      R.text((D.dNr ? 'protokół nr ' + D.dNr + '  ·  ' : '') + dPrz, MG, MG - 14, { s: 8.5, c: GRAY, al: 'r', w: cw });
+      R.line(MG, MG - 3, MG + cw, MG - 3);
+      R.line(MG, R.ph - MG - 8, MG + cw, R.ph - MG - 8);
+      R.text(D.dInspektor ? 'Sporządził: ' + D.dInspektor : '', MG, R.ph - MG - 4, { s: 8, c: GRAY });
+      R.text('Strona ' + (i + 1) + ' z ' + n, MG, R.ph - MG - 4, { s: 8, c: GRAY, al: 'r', w: cw });
+    });
+    prog('Zapisywanie PDF…', 0.96);
+    const bytes = await doc.save();
+    const blob = new Blob([bytes], { type: 'application/pdf' });
+    const base = list.length === 1 ? 'Karta_rozdzielnicy_' + ((list[0].f && list[0].f.rd && list[0].f.rd.ozn) || list[0].nr) : 'Karty_rozdzielnic_' + (D.dObiekt || P.name);
+    const name = safeName(base) + '_' + today() + '.pdf';
+    await offerFile(blob, name, 'application/pdf', `<b>${esc(name)}</b><br><span class="muted">${n} stron · ${list.length} rozdzielnic (24 pkt PN-EN 61439)</span>`, null);
+  } catch (err) { console.error(err); dlgClose(); await info('Nie udało się utworzyć PDF', err.message || String(err)); }
+}
