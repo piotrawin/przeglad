@@ -1,16 +1,14 @@
 'use strict';
 // ======================================================================
-//  Raport PDF prosto z aplikacji, dane raportu, dane inspektora, opisy z AI
+//  Raport PDF prosto z aplikacji, dane raportu, dane inspektora, opisy z AI (V6)
 // ======================================================================
 const loadScript = src => new Promise((res, rej) => { if (document.querySelector(`script[src="${src}"]`)) return res(); const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('brak pliku ' + src + ' – otwórz aplikację raz z internetem')); document.head.appendChild(s); });
 async function loadPdfLibs() { if (!window.PDFLib) await loadScript('vendor/pdf-lib.min.js'); if (!window.fontkit) await loadScript('vendor/fontkit.umd.min.js'); }
-const isoToPl = v => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v || '')); return m ? m[3] + '.' + m[2] + '.' + m[1] : String(v || ''); };
-const plToIso = v => { const m = /^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(String(v || '').trim()); return m ? m[3] + '-' + p2(m[2]) + '-' + p2(m[1]) : String(v || ''); };
 
 // ---------------------------------------------------------------- dane inspektora (wspólne dla wszystkich raportów)
 SET.insp = SET.insp || {};
 function inspDane() { const i = SET.insp || {}; const d = {}; for (const k of ['dInspektor', 'dUpr', 'dFirma', 'dMiejsc']) if (i[k]) d[k] = i[k]; return d; }
-$('#bInsp').onclick = () => inspDialog();
+if ($('#bInsp')) $('#bInsp').onclick = () => inspDialog();
 async function inspDialog() {
   const i = SET.insp; const lu = await blobUrl(SET.logo);
   dlg(`<h3>Dane inspektora i logo</h3><p class="muted small">Trafiają na każdy raport PDF i do Excela (jeśli tam puste).</p>
@@ -30,25 +28,32 @@ async function inspDialog() {
 }
 let pickCb = null;
 function pickImage(cb) { pickCb = cb; $('#fImg1').click(); }
-$('#fImg1').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; const cb = pickCb; pickCb = null; if (f && cb) { try { await cb(f); } catch (err) { info('Nie udało się wczytać obrazu', err.message); } } };
+if ($('#fImg1')) $('#fImg1').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; const cb = pickCb; pickCb = null; if (f && cb) { try { await cb(f); } catch (err) { info('Nie udało się wczytać obrazu', err.message); } } };
 
 // ---------------------------------------------------------------- dane raportu (per przegląd)
 const DANE_POLA = [
-  ['dNazwa', 'Tytuł raportu', 'text'], ['dNr', 'Numer raportu / protokołu', 'text'], ['dRew', 'Rewizja', 'text', ['usterki', 'weryfikacja']],
-  ['dDataPrz', 'Data przeglądu / odbioru / pomiarów', 'date'], ['dObiekt', 'Obiekt (nazwa)', 'text'], ['dAdres', 'Adres obiektu', 'text'],
-  ['dInwestor', 'Inwestor / Zamawiający', 'text'], ['dGW', 'Generalny wykonawca', 'text'], ['dWyk', 'Wykonawca robót elektrycznych', 'text'],
-  ['dUmowa', 'Nr umowy / zlecenia', 'text'], ['dZakres', 'Zakres', 'area'], ['dUczestnicy', 'Uczestnicy', 'area'],
+  ['dNazwa', 'Tytuł raportu', 'text'], ['dNr', 'Numer raportu / protokołu', 'text'], ['dRew', 'Rewizja', 'text', ['usterki', 'weryfikacja', 'dokumentacja', 'dokumentacja_ver']],
+  ['dDataPrz', 'Data przeglądu / weryfikacji / odbioru', 'date'], ['dObiekt', 'Obiekt / inwestycja (nazwa)', 'text'], ['dAdres', 'Adres obiektu', 'text'],
+  ['dInwestor', 'Inwestor / Zamawiający', 'text'], ['dProjektant', 'Jednostka projektowa / projektant', 'text', ['dokumentacja', 'dokumentacja_ver']],
+  ['dStadium', 'Stadium dokumentacji', 'sel', ['dokumentacja', 'dokumentacja_ver']], ['dRewProj', 'Nr / rewizja weryfikowanego projektu', 'text', ['dokumentacja', 'dokumentacja_ver']],
+  ['dDataWpl', 'Data wpływu dokumentacji', 'date', ['dokumentacja', 'dokumentacja_ver']],
+  ['dWerdykt', 'Werdykt ogólny inspektora', 'sel', ['dokumentacja', 'dokumentacja_ver']],
+  ['dUwagiOgolne', 'Uwagi ogólne / podsumowanie (drukowane w raporcie)', 'area', ['dokumentacja', 'dokumentacja_ver']],
+  ['dGW', 'Generalny wykonawca', 'text'], ['dWyk', 'Wykonawca robót elektrycznych', 'text', ['usterki', 'weryfikacja', 'zanikajace', 'pomiary', 'wizja']],
+  ['dUmowa', 'Nr umowy / zlecenia', 'text'], ['dZakres', 'Zakres', 'area'], ['dUczestnicy', 'Uczestnicy', 'area', ['usterki', 'weryfikacja', 'zanikajace', 'pomiary', 'wizja']],
   ['dCel', 'Cel wizji lokalnej', 'area', ['wizja']], ['dKierownik', 'Kierownik robót / przedstawiciel wykonawcy (podpis)', 'text', ['zanikajace', 'pomiary']],
   ['dMiernik', 'Miernik (typ)', 'text', ['pomiary']], ['dMiernikNr', 'Nr fabryczny miernika', 'text', ['pomiary']], ['dWzorc', 'Świadectwo wzorcowania (nr, data)', 'text', ['pomiary']],
   ['dUklad', 'Układ sieci', 'text', ['pomiary']], ['dU0', 'Napięcie U0 [V] (do kryterium Zs)', 'num', ['pomiary']],
   ['dZsK', 'Kryterium Zs – współczynnik (2/3 domyślnie, 0,8 albo 1)', 'text', ['pomiary']]];
 const danePola = typ => DANE_POLA.filter(p => !p[3] || p[3].includes(typ));
-$('#bDane').onclick = () => daneDialog();
+if ($('#bDane')) $('#bDane').onclick = () => daneDialog();
 async function daneDialog() {
   const d = P.dane || (P.dane = {}); const pu = await blobUrl(P.photoObj);
+  const selOpts = k => k === 'dStadium' ? DOC_STADIA : k === 'dWerdykt' ? DOC_WERDYKTY : [];
   dlg(`<h3>Dane raportu</h3><p class="muted small">Strona tytułowa PDF (i Excela – wypełnia puste pola przy wczytaniu paczki). Puste pola pomijam.</p>
-    ${danePola(P.type).map(([k, l, t]) => `<label for="dd_${k}">${esc(l)}</label>${t === 'area' ? `<textarea id="dd_${k}" style="min-height:56px">${esc(d[k] || '')}</textarea>`
-      : `<input id="dd_${k}" ${t === 'date' ? 'type="date"' : t === 'num' ? 'inputmode="decimal"' : ''} value="${esc(t === 'date' ? plToIso(d[k] || '') : (d[k] || ''))}" placeholder="${esc(k === 'dNazwa' ? mode().title : k === 'dU0' ? '230' : k === 'dDataPrz' ? '' : '')}">`}`).join('')}
+    ${danePola(P.type).map(([k, l, t]) => `<label for="dd_${k}">${esc(l)}</label>${t === 'area' ? `<textarea id="dd_${k}" style="min-height:64px">${esc(d[k] || '')}</textarea>`
+      : t === 'sel' ? `<select id="dd_${k}"><option value="">— wybierz —</option>${selOpts(k).map(o => `<option${o === d[k] ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>`
+      : `<input id="dd_${k}" ${t === 'date' ? 'type="date"' : t === 'num' ? 'inputmode="decimal"' : ''} value="${esc(t === 'date' ? plToIso(d[k] || '') : (d[k] || ''))}" placeholder="${esc(k === 'dNazwa' ? mode().title : k === 'dU0' ? '230' : '')}">`}`).join('')}
     <label>Zdjęcie obiektu (strona tytułowa)</label>
     <div class="row"><div class="photo tiny" style="width:120px;height:80px;${pu ? `background-image:url('${pu}')` : ''}">${pu ? '' : 'brak'}</div><button class="sm" id="ddFoto">Wybierz…</button>${P.photoObj ? '<button class="sm dang" id="ddFotoDel">Usuń</button>' : ''}</div>
     <div class="row" style="margin-top:14px"><button class="grow" id="dClose">Anuluj</button><button class="pri grow" id="ddOk">Zapisz</button></div>`);
@@ -64,29 +69,31 @@ async function exportMenu() {
   if (!ITEMS.length && !PLANS.length) { toast('Nic do eksportu'); return; }
   const a = await choose('Eksport', P.name, [
     ['pdf', 'Raport PDF', 'gotowy raport z telefonu / iPada: strona tytułowa, zestawienie, rzuty z pinezkami, zdjęcia'],
-    ['zip', 'Paczka ZIP', isAlt() ? 'kopia zapasowa / przeniesienie na inne urządzenie' : 'do Excela (raport, pismo) i kopia zapasowa']]);
+    ['zip', 'Paczka ZIP', ALT_OTHER.includes(P.type) ? 'kopia zapasowa / przeniesienie na inne urządzenie' : 'do edycji na komputerze (aplikacja V6 / Excel) i kopia zapasowa']]);
   if (a === 'pdf') pdfDialog(); else if (a === 'zip') exportZip(false);
 }
 function pdfDialog() {
-  const o = Object.assign({ tyt: true, zest: true, rzuty: true, foto: true, kol: 2, jak: 'std', html: false }, SET.pdf || {});
+  const o = Object.assign({ tyt: true, zest: true, rzuty: true, foto: true, kol: 2, jak: 'std', rzutJak: 'std', html: false }, SET.pdf || {});
   const verOrPom = isVer() || P.type === 'pomiary';
+  const doc = isDoc();
   dlg(`<h3>Raport PDF</h3>
     <div class="checks">
       <label><input type="checkbox" id="pT" ${o.tyt ? 'checked' : ''}> Strona tytułowa</label>
       <label><input type="checkbox" id="pZ" ${o.zest ? 'checked' : ''}> Zestawienie (tabela)</label>
-      <label><input type="checkbox" id="pR" ${o.rzuty ? 'checked' : ''}> Rzuty z pinezkami</label>
-      <label><input type="checkbox" id="pF" ${o.foto ? 'checked' : ''}> Dokumentacja fotograficzna${P.type === 'pomiary' ? ' (tylko pomiary ze zdjęciem)' : ''}</label>
-      <label><input type="checkbox" id="pH" ${o.html ? 'checked' : ''}> Utwórz też plik HTML (nawigacyjny: rzut z pinezkami, zdjęcia po kliknięciu)</label>
+      <label><input type="checkbox" id="pR" ${o.rzuty ? 'checked' : ''}> ${doc ? 'Arkusze z uwagami (tylko strony z uwagami)' : 'Rzuty z pinezkami'}</label>
+      <label><input type="checkbox" id="pF" ${o.foto ? 'checked' : ''}> ${doc ? 'Wycinki z dokumentacji i zdjęcia' : 'Dokumentacja fotograficzna'}${P.type === 'pomiary' ? ' (tylko pomiary ze zdjęciem)' : ''}</label>
+      <label><input type="checkbox" id="pH" ${o.html ? 'checked' : ''}> Utwórz też plik HTML (nawigacyjny: arkusze z zaznaczeniami, podgląd po kliknięciu)</label>
     </div>
-    ${verOrPom ? '' : `<label>Układ zdjęć</label><div class="seg" id="pK"><button data-k="2" class="${o.kol == 2 ? 'on' : ''}">2 w wierszu (6 na stronę)</button><button data-k="1" class="${o.kol == 1 ? 'on' : ''}">1 w wierszu – duże</button></div>`}
-    <label>Jakość zdjęć</label><div class="seg" id="pJ"><button data-j="std" class="${o.jak === 'std' ? 'on' : ''}">Standard (mniejszy plik)</button><button data-j="max" class="${o.jak === 'max' ? 'on' : ''}">Wysoka</button></div>
+    ${verOrPom ? '' : `<label>Układ zdjęć / wycinków</label><div class="seg" id="pK"><button data-k="2" class="${o.kol == 2 ? 'on' : ''}">2 w wierszu (6 na stronę)</button><button data-k="1" class="${o.kol == 1 ? 'on' : ''}">1 w wierszu – duże</button></div>`}
+    <label>Jakość zdjęć / wycinków</label><div class="seg" id="pJ"><button data-j="std" class="${o.jak === 'std' ? 'on' : ''}">Standard (mniejszy plik)</button><button data-j="max" class="${o.jak === 'max' ? 'on' : ''}">Wysoka</button></div>
+    ${doc ? `<label>Jakość arkuszy PDF w raporcie</label><div class="seg" id="pRJ"><button data-rj="low" class="${o.rzutJak === 'low' ? 'on' : ''}">Lekka (mały plik)</button><button data-rj="std" class="${o.rzutJak !== 'low' && o.rzutJak !== 'max' ? 'on' : ''}">Standard</button><button data-rj="max" class="${o.rzutJak === 'max' ? 'on' : ''}">Wysoka</button></div>` : ''}
     <p class="muted small">Dane na stronę tytułową: przycisk „Dane raportu…” na liście, a imię, uprawnienia i logo – na ekranie głównym.</p>
     <div class="row" style="margin-top:14px"><button class="grow" id="dClose">Anuluj</button><button class="pri grow" id="pGo">Utwórz PDF</button></div>`);
   $('#dClose').onclick = dlgClose;
-  $('#dlgIn').onclick = e => { const b = e.target.closest('#pK button, #pJ button'); if (!b) return; b.parentNode.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); };
+  $('#dlgIn').onclick = e => { const b = e.target.closest('#pK button, #pJ button, #pRJ button'); if (!b) return; b.parentNode.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); };
   $('#pGo').onclick = () => {
-    const k = document.querySelector('#pK .on'), j = document.querySelector('#pJ .on');
-    SET.pdf = { tyt: $('#pT').checked, zest: $('#pZ').checked, rzuty: $('#pR').checked, foto: $('#pF').checked, html: $('#pH').checked, kol: k ? +k.dataset.k : 2, jak: j ? j.dataset.j : 'std' }; saveSet();
+    const k = document.querySelector('#pK .on'), j = document.querySelector('#pJ .on'), rj = document.querySelector('#pRJ .on');
+    SET.pdf = { tyt: $('#pT').checked, zest: $('#pZ').checked, rzuty: $('#pR').checked, foto: $('#pF').checked, html: $('#pH').checked, kol: k ? +k.dataset.k : 2, jak: j ? j.dataset.j : 'std', rzutJak: rj ? rj.dataset.rj : 'std' }; saveSet();
     makePdf(SET.pdf);
   };
 }
@@ -94,22 +101,30 @@ function pdfDialog() {
 // ---------------------------------------------------------------- generator PDF
 const A4 = [595.28, 841.89], MG = 34;
 const hexRgb = h => { let x = String(h).replace('#', ''); if (x.length === 3) x = x.split('').map(c => c + c).join(''); const n = parseInt(x, 16); return PDFLib.rgb((n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255); };
-const clean = t => String(t ?? '').replace(/\r/g, '').replace(/\t/g, ' ').replace(/[\u0000-\u0009\u000B-\u001F​-‏﻿]/g, '');
 const NAVY = '#1F3864', GRAY = '#7F7F7F', LINE = '#BFBFBF';
+
 class PB {
-  constructor(doc, fr, fb) { this.doc = doc; this.fr = fr; this.fb = fb; this.pages = []; this.y = 0; }
+  constructor(doc, fr, fb) {
+    this.doc = doc; this.fr = fr; this.fb = fb; this.pages = []; this.y = 0;
+    // zbiór obsługiwanych punktów kodowych czcionek Carlito – gwarantuje brak crashy na emoji / nietypowych znakach
+    try {
+      const a = new Set(fr.getCharacterSet()), b = new Set(fb.getCharacterSet());
+      this.charSet = new Set([...a].filter(cp => b.has(cp)));
+    } catch (e) { this.charSet = null; }
+  }
+  clean(t) { return sanitizePdfText(t, this.charSet); }
   add(land) { const sz = land ? [A4[1], A4[0]] : A4; this.page = this.doc.addPage(sz); this.pw = sz[0]; this.ph = sz[1]; this.cw = this.pw - 2 * MG; this.y = MG + 20; this.pages.push(this.page); return this.page; }
   get bottom() { return this.ph - MG - 16; }
   fits(h) { return this.y + h <= this.bottom; }
   need(h) { if (!this.fits(h)) { this.add(); return true; } return false; }
   font(b) { return b ? this.fb : this.fr; }
-  w(t, s, b) { return this.font(b).widthOfTextAtSize(clean(t), s); }
+  w(t, s, b) { return this.font(b).widthOfTextAtSize(this.clean(t), s); }
   wrap(t, s, maxW, b) {
     const out = [];
-    for (const para of clean(t).split('\n')) {
+    for (const para of this.clean(t).split('\n')) {
       let line = '';
       for (let word of para.split(' ')) {
-        while (this.w(word, s, b) > maxW && word.length > 1) {          // bardzo długie słowo – tniemy
+        while (this.w(word, s, b) > maxW && word.length > 1) {
           let k = word.length; while (k > 1 && this.w(word.slice(0, k), s, b) > maxW) k--;
           if (line) { out.push(line); line = ''; } out.push(word.slice(0, k)); word = word.slice(k);
         }
@@ -121,14 +136,16 @@ class PB {
     return out;
   }
   text(t, x, y, { s = 10, b = false, c = '#000', al = 'l', w = 0 } = {}) {
-    t = clean(t); if (!t) return;
+    t = this.clean(t); if (!t) return;
     let xx = x; if (al !== 'l') { const tw = this.w(t, s, b); xx = al === 'c' ? x + (w - tw) / 2 : x + w - tw; }
     this.page.drawText(t, { x: xx, y: this.ph - y - s * 0.8, size: s, font: this.font(b), color: hexRgb(c) });
   }
   para(t, x, y, w, o = {}) { const s = o.s || 10, lh = s * (o.lh || 1.2), ls = this.wrap(t, s, w, o.b); const lim = o.max ? Math.max(1, Math.floor(o.max / lh + 0.01)) : ls.length;
     ls.slice(0, lim).forEach((l, i) => this.text(i === lim - 1 && ls.length > lim ? l.replace(/.{0,2}$/, '…') : l, x, y + i * lh, Object.assign({}, o, { s }))); return Math.min(ls.length, lim) * lh; }
   paraH(t, w, o = {}) { const s = o.s || 10; return this.wrap(t, s, w, o.b).length * s * (o.lh || 1.2); }
-  rect(x, y, w, h, { f = null, st = null, lw = 0.6 } = {}) { this.page.drawRectangle({ x, y: this.ph - y - h, width: w, height: h, color: f ? hexRgb(f) : undefined, borderColor: st ? hexRgb(st) : undefined, borderWidth: st ? lw : 0 }); }
+  rect(x, y, w, h, { f = null, st = null, lw = 0.6, opacity = 1 } = {}) {
+    this.page.drawRectangle({ x, y: this.ph - y - h, width: w, height: h, color: f ? hexRgb(f) : undefined, opacity: f ? opacity : undefined, borderColor: st ? hexRgb(st) : undefined, borderWidth: st ? lw : 0 });
+  }
   line(x1, y1, x2, y2, c = LINE, lw = 0.6) { this.page.drawLine({ start: { x: x1, y: this.ph - y1 }, end: { x: x2, y: this.ph - y2 }, thickness: lw, color: hexRgb(c) }); }
   img(im, x, y, w, h) { if (!im) return; const k = Math.min(w / im.width, h / im.height), iw = im.width * k, ih = im.height * k; this.page.drawImage(im, { x: x + (w - iw) / 2, y: this.ph - y - (h + ih) / 2, width: iw, height: ih }); return { x: x + (w - iw) / 2, y: y + (h - ih) / 2, w: iw, h: ih }; }
   dot(x, y, r, col, label) {
@@ -138,6 +155,7 @@ class PB {
   h1(t) { this.need(34); this.rect(MG, this.y, this.cw, 22, { f: NAVY }); this.text(t, MG + 8, this.y + 5.5, { s: 12, b: true, c: '#fff' }); this.y += 30; }
 }
 function colTxt(col) { return col ? col : [NAVY, '#fff']; }
+
 async function makePdf(o) {
   dlg('<h3>Tworzenie raportu PDF…</h3><div class="prog"><i id="pg"></i></div><p class="muted" id="pgT">Ładowanie…</p>');
   const prog = (t, f) => { const a = $('#pgT'), b = $('#pg'); if (a) a.textContent = t; if (b && f != null) b.style.width = Math.round(f * 100) + '%'; };
@@ -150,7 +168,7 @@ async function makePdf(o) {
     const R = new PB(doc, fr, fb);
     const D = Object.assign({}, inspDane(), P.dane || {}), M = mode(), typ = P.type || 'usterki';
     const title = D.dNazwa || M.title;
-    doc.setTitle(title + (D.dObiekt ? ' – ' + D.dObiekt : '')); doc.setAuthor(D.dInspektor || ''); doc.setCreator('Przegląd – aplikacja inspektora'); doc.setProducer('pdf-lib');
+    doc.setTitle(R.clean(title + (D.dObiekt ? ' – ' + D.dObiekt : ''))); doc.setAuthor(R.clean(D.dInspektor || '')); doc.setCreator('Przegląd ' + APP_VER + ' – aplikacja inspektora'); doc.setProducer('pdf-lib');
     const cache = new Map();
     const emb = async (id, max) => {
       if (!id) return null; const key = id + '|' + max; if (cache.has(key)) return cache.get(key);
@@ -161,9 +179,12 @@ async function makePdf(o) {
     };
     const items = ITEMS.slice().sort((a, b) => num(a.nr, 0) - num(b.nr, 0));
     const plName = it => { const p = PLANS.find(x => x.id === it.planId); return p ? p.name : '—'; };
-    const dPrz = D.dDataPrz || isoToPl(new Date(P.created).toISOString().slice(0, 10));
-    const legend = typ === 'usterki' ? KATS.map(k => [k, KCOL[k]]) : typ === 'weryfikacja' ? ['Otwarta', 'Częściowo', 'Usunięta', 'Nowa'].map(k => [k, SCOL[k]]) : M.res.map(r => [r[0], [r[1], '#fff']]);
-    const resTxt = it => typ === 'usterki' ? (it.kat || '') : typ === 'weryfikacja' ? statOf(it) : resOf(it);
+    const dPrz = D.dDataPrz || fmtPlDate(P.created);
+    const legend = typ === 'usterki' ? KATS.map(k => [k, KCOL[k]])
+      : typ === 'weryfikacja' ? ['Otwarta', 'Częściowo', 'Usunięta', 'Nowa'].map(k => [k, SCOL[k]])
+      : typ === 'dokumentacja_ver' ? ['Nieuwzględniono', 'Częściowo', 'Uwzględniono', 'Nowa'].map(k => [k, DOC_VER_COL[k]])
+      : M.res.map(r => [r[0], [r[1], '#fff']]);
+    const resTxt = it => typ === 'usterki' ? (it.kat || '') : (typ === 'weryfikacja' || typ === 'dokumentacja_ver') ? statOf(it) : resOf(it);
     const counts = () => { const c = {}; for (const it of items) { const r = resTxt(it) || (typ === 'usterki' ? 'bez kategorii' : 'bez oceny'); c[r] = (c[r] || 0) + 1; } return c; };
 
     // ---------- strona tytułowa
@@ -180,7 +201,7 @@ async function makePdf(o) {
       R.text(sub, MG, y, { s: 11, c: '#404040', al: 'c', w: R.cw }); y += 24;
       const ph = await emb(P.photoObj, 1600);
       if (ph) { const r = R.img(ph, MG, y, R.cw, 235); R.rect(r.x, r.y, r.w, r.h, { st: LINE }); y += 245; }
-      const rows = danePola(typ).filter(([k]) => !['dNazwa', 'dNr', 'dRew', 'dU0'].includes(k) && D[k]).map(([k, l]) => [l, k === 'dU0' ? D[k] + ' V' : D[k]]);
+      const rows = danePola(typ).filter(([k]) => !['dNazwa', 'dNr', 'dRew', 'dU0', 'dWerdykt', 'dUwagiOgolne'].includes(k) && D[k]).map(([k, l]) => [l, D[k]]);
       if (D.dInspektor) rows.push(['Inspektor nadzoru', D.dInspektor + (D.dUpr ? ', upr. bud. nr ' + D.dUpr : '')]);
       const lw = 165, vw = R.cw - lw;
       for (const [l, v] of rows) {
@@ -189,29 +210,47 @@ async function makePdf(o) {
         R.rect(MG, y, lw, h, { f: '#F2F2F2', st: LINE }); R.rect(MG + lw, y, vw, h, { st: LINE });
         R.para(l, MG + 6, y + 4, lw - 10, { s: 9.5, b: true, c: '#404040' }); R.para(v, MG + lw + 6, y + 4, vw - 12, { s: 10 }); y += h;
       }
-      // podsumowanie (nie wchodzi na podpisy – w razie potrzeby nowa strona)
+      if (D.dWerdykt && isDoc(typ)) {
+        const wc = D.dWerdykt.includes('pozytywnie') ? '#2E7D32' : D.dWerdykt.includes('Zwrócono') ? '#C00000' : '#ED7D31';
+        if (y + 34 > R.bottom - 70) { R.add(); y = R.y; }
+        y += 8; R.rect(MG, y, R.cw, 24, { f: wc });
+        R.text('WERDYKT: ' + D.dWerdykt.toUpperCase(), MG + 8, y + 6.5, { s: 10.5, b: true, c: '#fff', al: 'c', w: R.cw - 16 });
+        y += 30;
+      }
       if (y + 150 > R.bottom - 70) { R.add(); y = R.y; }
       y += 12; R.text('PODSUMOWANIE', MG, y, { s: 10.5, b: true, c: NAVY }); y += 16;
       const c = counts(); let x = MG;
       const chips = legend.map(([k, col]) => [k, col, c[k] || 0]).concat(Object.keys(c).filter(k => !legend.find(l => l[0] === k)).map(k => [k, ['#D9D9D9', '#000'], c[k]]));
       for (const [k, col, n] of chips) { const t = k + ': ' + n, w = R.w(t, 10, true) + 16; if (x + w > MG + R.cw) { x = MG; y += 22; } R.rect(x, y, w, 17, { f: col[0] }); R.text(t, x + 8, y + 3.5, { s: 10, b: true, c: col[1] }); x += w + 6; }
-      y += 24; R.text('Razem: ' + items.length + ' ' + M.items + (PLANS.length ? '  ·  rzutów: ' + PLANS.length : ''), MG, y, { s: 10, c: '#404040' }); y += 14;
+      const usedPls = PLANS.filter(pl => items.some(i => i.planId === pl.id)).length;
+      y += 24; R.text('Razem: ' + items.length + ' ' + M.items + (PLANS.length ? (isDoc(typ) ? '  ·  arkuszy z uwagami: ' + usedPls + ' z ' + PLANS.length : '  ·  rzutów: ' + PLANS.length) : ''), MG, y, { s: 10, c: '#404040' }); y += 14;
       if (isVer()) {
-        const base = items.filter(i => i.origin !== 'nowa'), us = base.filter(i => statOf(i) === 'Usunięta').length;
-        R.para('Usunięto ' + us + ' z ' + base.length + ' usterek' + (base.length ? ' (' + Math.round(us / base.length * 100) + ' %)' : '') + '. Częściowo: ' + (c['Częściowo'] || 0) + ', nieusunięte: ' + (c['Otwarta'] || 0) + ', nowe stwierdzone podczas weryfikacji: ' + (c['Nowa'] || 0) + '.', MG, y, R.cw, { s: 10, b: true, c: '#2E7D32' });
+        const base = items.filter(i => i.origin !== 'nowa'), doneS = verDoneStat(typ), openS = verOpenStat(typ);
+        const us = base.filter(i => statOf(i) === doneS).length;
+        const txt = isDocVer(typ)
+          ? 'Uwzględniono ' + us + ' z ' + base.length + ' uwag' + (base.length ? ' (' + Math.round(us / base.length * 100) + ' %)' : '') + '. Częściowo: ' + (c['Częściowo'] || 0) + ', nieuwzględnione: ' + (c[openS] || 0) + ', nowe uwagi z tej rewizji: ' + (c['Nowa'] || 0) + '.'
+          : 'Usunięto ' + us + ' z ' + base.length + ' usterek' + (base.length ? ' (' + Math.round(us / base.length * 100) + ' %)' : '') + '. Częściowo: ' + (c['Częściowo'] || 0) + ', nieusunięte: ' + (c[openS] || 0) + ', nowe stwierdzone podczas weryfikacji: ' + (c['Nowa'] || 0) + '.';
+        R.para(txt, MG, y, R.cw, { s: 10, b: true, c: '#2E7D32' });
       }
       if (typ === 'pomiary') { const neg = c['Negatywny'] || 0; R.para(neg ? 'Wynik negatywny: ' + neg + ' – szczegóły w zestawieniu.' : (c['Pozytywny'] ? 'Wszystkie ocenione pomiary z wynikiem pozytywnym.' : ''), MG, y, R.cw, { s: 10, b: true, c: neg ? '#C00000' : '#2E7D32' }); }
-      // podpisy
-      const sy = R.bottom - 62, sig = (x, w, lab, name) => { R.line(x, sy + 34, x + w, sy + 34, '#808080', 0.6); R.text(lab, x, sy + 38, { s: 8.5, c: GRAY }); if (name) R.text(name, x, sy + 48, { s: 9.5 }); };
+      const sy = R.bottom - 62, sig = (sx, w, lab, name) => { R.line(sx, sy + 34, sx + w, sy + 34, '#808080', 0.6); R.text(lab, sx, sy + 38, { s: 8.5, c: GRAY }); if (name) R.text(name, sx, sy + 48, { s: 9.5 }); };
       R.text((D.dMiejsc ? D.dMiejsc + ', ' : '') + 'dnia ' + isoToPl(today()), MG, sy, { s: 9.5, c: '#404040' });
       if (typ === 'zanikajace' || typ === 'pomiary') { const w = (R.cw - 40) / 2; sig(MG, w, 'Inspektor nadzoru (podpis)', D.dInspektor); sig(MG + w + 40, w, typ === 'pomiary' ? 'Wykonujący pomiary / kierownik robót (podpis)' : 'Kierownik robót / przedstawiciel wykonawcy (podpis)', D.dKierownik); }
       else sig(MG + R.cw - 230, 230, 'Inspektor nadzoru (podpis)', D.dInspektor);
     }
 
     // ---------- zestawienie
-    if (o.zest && items.length) {
+    if (o.zest && (items.length || (isDoc(typ) && D.dUwagiOgolne))) {
       prog('Zestawienie', 0.06); R.add();
-      R.h1({ usterki: 'ZESTAWIENIE UWAG', weryfikacja: 'ZESTAWIENIE USTEREK – STAN PO WERYFIKACJI', zanikajace: 'WYKAZ ODBIERANYCH ROBÓT', pomiary: 'WYNIKI POMIARÓW', wizja: 'ZESTAWIENIE ELEMENTÓW' }[typ]);
+      R.h1({ usterki: 'ZESTAWIENIE UWAG', weryfikacja: 'ZESTAWIENIE USTEREK – STAN PO WERYFIKACJI', zanikajace: 'WYKAZ ODBIERANYCH ROBÓT', pomiary: 'WYNIKI POMIARÓW', wizja: 'ZESTAWIENIE ELEMENTÓW', dokumentacja: 'ZESTAWIENIE UWAG DO DOKUMENTACJI PROJEKTOWEJ', dokumentacja_ver: 'ZESTAWIENIE UWAG – WERYFIKACJA REWIZJI PROJEKTU' }[typ]);
+      if (isDoc(typ) && D.dUwagiOgolne) {
+        const bh = R.paraH(D.dUwagiOgolne, R.cw - 14, { s: 9.5 }) + 22;
+        R.need(bh + 6);
+        R.rect(MG, R.y, R.cw, bh, { f: '#F7F9FC', st: LINE });
+        R.text('UWAGI OGÓLNE / PODSUMOWANIE', MG + 7, R.y + 5, { s: 9, b: true, c: NAVY });
+        R.para(D.dUwagiOgolne, MG + 7, R.y + 18, R.cw - 14, { s: 9.5 });
+        R.y += bh + 10;
+      }
       if (typ === 'pomiary') {
         const inf = [D.dMiernik ? 'Miernik: ' + D.dMiernik + (D.dMiernikNr ? ', nr ' + D.dMiernikNr : '') : '', D.dWzorc ? 'Świadectwo wzorcowania: ' + D.dWzorc : '', D.dUklad ? 'Układ sieci: ' + D.dUklad : '', 'U0 = ' + (D.dU0 || '230') + ' V'].filter(Boolean).join('   ·   ');
         R.y += R.para(inf, MG, R.y, R.cw, { s: 9.5, c: '#404040' }) + 6;
@@ -224,64 +263,103 @@ async function makePdf(o) {
         pdfTable(R, [{ h: 'Element', w: 0.55 }, { h: 'Stan', w: 0.25, al: 'c' }, { h: 'Ilość', w: 0.2, al: 'c' }], rows);
         R.y += 12; R.need(60); R.text('Wykaz szczegółowy', MG, R.y, { s: 10.5, b: true, c: NAVY }); R.y += 15;
       }
-      const C = {
-        usterki: [{ h: 'Nr', w: 0.06, al: 'c' }, { h: 'Rodzaj instalacji', w: 0.2 }, { h: 'Opis usterki', w: 0.5 }, { h: 'Kategoria', w: 0.11, al: 'c' }, { h: 'Rzut', w: 0.13 }],
-        weryfikacja: [{ h: 'Nr', w: 0.06, al: 'c' }, { h: 'Instalacja', w: 0.16 }, { h: 'Opis usterki', w: 0.38 }, { h: 'Status', w: 0.11, al: 'c' }, { h: 'Weryfikacja – data, notatka', w: 0.29 }],
-        zanikajace: [{ h: 'Lp.', w: 0.06, al: 'c' }, { h: 'Roboty / element', w: 0.24 }, { h: 'Zakres, uwagi', w: 0.38 }, { h: 'Lokalizacja', w: 0.15 }, { h: 'Wynik', w: 0.17, al: 'c' }],
-        pomiary: [{ h: 'Nr', w: 0.05, al: 'c' }, { h: 'Rodzaj pomiaru', w: 0.22 }, { h: 'Obwód / miejsce', w: 0.25 }, { h: 'Wynik', w: 0.12, al: 'c' }, { h: 'Kryterium', w: 0.14, al: 'c' }, { h: 'Ocena', w: 0.11, al: 'c' }, { h: 'Rzut', w: 0.11 }],
-        wizja: [{ h: 'Nr', w: 0.06, al: 'c' }, { h: 'Element', w: 0.2 }, { h: 'Ilość', w: 0.09, al: 'c' }, { h: 'Stan', w: 0.13, al: 'c' }, { h: 'Opis stanu, ustalenia', w: 0.38 }, { h: 'Rzut', w: 0.14 }] }[typ];
-      const rows = items.map(it => {
-        const f = it.f || {}, col = colTxt(resCol(it)), r = resTxt(it), fill = r ? col[0] : null, fc = r ? col[1] : null;
-        if (typ === 'usterki') return { c: [it.nr, it.inst, it.opis, it.kat, plName(it)], fill: [null, null, null, fill, null], col: [null, null, null, fc, null] };
-        if (typ === 'weryfikacja') { const sd = it.statusDate ? isoToPl(new Date(it.statusDate).toISOString().slice(0, 10)) : ''; return { c: [it.nr, it.inst, it.opis, r, it.origin === 'nowa' ? 'stwierdzona podczas weryfikacji' : [sd, it.note].filter(Boolean).join(' – ')], fill: [fill, null, null, fill, null], col: [fc, null, null, fc, null] }; }
-        if (typ === 'zanikajace') return { c: [it.nr, [f.element, it.inst].filter(Boolean).join('\n'), it.opis, plName(it), r], fill: [null, null, null, null, fill], col: [null, null, null, null, fc] };
-        if (typ === 'pomiary') return { c: [it.nr, f.typ || '', [f.obwod, f.zab ? 'zab. ' + f.zab : ''].filter(Boolean).join(', ') + (it.opis ? '\n' + it.opis : ''), pomVal(f), kryterium(f), r, plName(it)], fill: [null, null, null, null, null, fill, null], col: [null, null, null, null, null, fc, null] };
-        return { c: [it.nr, f.element || '', f.ilosc ? fnum(f.ilosc) + ' ' + (f.jm || 'szt.') : '', r, it.opis, plName(it)], fill: [null, null, null, fill, null, null], col: [null, null, null, fc, null, null] };
-      });
-      pdfTable(R, C, rows);
-    }
-
-    // ---------- rzuty z pinezkami
-    if (o.rzuty) {
-      const pls = PLANS.filter(pl => items.some(i => i.planId === pl.id));
-      let k = 0;
-      for (const pl of pls) {
-        k++; prog('Rzut ' + k + ' z ' + pls.length, 0.1 + 0.2 * k / pls.length);
-        const im = await emb(pl.blobId, 3000); if (!im) continue;
-        R.add(pl.w > pl.h * 1.1);
-        R.h1('RZUT: ' + pl.name);
-        const top = R.y, avH = R.bottom - top - 22;
-        const r = R.img(im, MG, top, R.cw, avH); R.rect(r.x, r.y, r.w, r.h, { st: LINE });
-        const rad = Math.max(5.5, Math.min(9, r.w / 70));
-        for (const it of items.filter(i => i.planId === pl.id)) R.dot(r.x + clamp01(it.x) * r.w, r.y + clamp01(it.y) * r.h, rad, colTxt(resCol(it)), String(num(it.nr, 0)));
-        let x = MG; const ly = R.bottom - 12;
-        for (const [l, col] of legend) { R.dot(x + 5, ly + 5, 5, col, ''); R.text(l, x + 14, ly + 0.5, { s: 9 }); x += R.w(l, 9) + 30; }
+      if (items.length) {
+        const C = {
+          usterki: [{ h: 'Nr', w: 0.06, al: 'c' }, { h: 'Rodzaj instalacji', w: 0.2 }, { h: 'Opis usterki', w: 0.5 }, { h: 'Kategoria', w: 0.11, al: 'c' }, { h: 'Rzut', w: 0.13 }],
+          weryfikacja: [{ h: 'Nr', w: 0.06, al: 'c' }, { h: 'Instalacja', w: 0.16 }, { h: 'Opis usterki', w: 0.38 }, { h: 'Status', w: 0.11, al: 'c' }, { h: 'Weryfikacja – data, notatka', w: 0.29 }],
+          zanikajace: [{ h: 'Lp.', w: 0.06, al: 'c' }, { h: 'Roboty / element', w: 0.24 }, { h: 'Zakres, uwagi', w: 0.38 }, { h: 'Lokalizacja', w: 0.15 }, { h: 'Wynik', w: 0.17, al: 'c' }],
+          pomiary: [{ h: 'Nr', w: 0.05, al: 'c' }, { h: 'Rodzaj pomiaru', w: 0.22 }, { h: 'Obwód / miejsce', w: 0.25 }, { h: 'Wynik', w: 0.12, al: 'c' }, { h: 'Kryterium', w: 0.14, al: 'c' }, { h: 'Ocena', w: 0.11, al: 'c' }, { h: 'Rzut', w: 0.11 }],
+          wizja: [{ h: 'Nr', w: 0.06, al: 'c' }, { h: 'Element', w: 0.2 }, { h: 'Ilość', w: 0.09, al: 'c' }, { h: 'Stan', w: 0.13, al: 'c' }, { h: 'Opis stanu, ustalenia', w: 0.38 }, { h: 'Rzut', w: 0.14 }],
+          dokumentacja: [{ h: 'Nr', w: 0.05, al: 'c' }, { h: 'Część / Instalacja', w: 0.21 }, { h: 'Odniesienie / Arkusz', w: 0.16 }, { h: 'Treść uwagi', w: 0.42 }, { h: 'Klasyfikacja', w: 0.16, al: 'c' }],
+          dokumentacja_ver: [{ h: 'Nr', w: 0.05, al: 'c' }, { h: 'Część / Odniesienie', w: 0.2 }, { h: 'Treść uwagi', w: 0.36 }, { h: 'Status', w: 0.13, al: 'c' }, { h: 'Odpowiedź / Weryfikacja', w: 0.26 }] }[typ];
+        const rows = items.map(it => {
+          const f = it.f || {}, col = colTxt(resCol(it)), r = resTxt(it), fill = r ? col[0] : null, fc = r ? col[1] : null;
+          if (typ === 'usterki') return { c: [it.nr, it.inst, it.opis, it.kat, plName(it)], fill: [null, null, null, fill, null], col: [null, null, null, fc, null] };
+          if (typ === 'weryfikacja') { const sd = fmtPlDate(it.statusDate); return { c: [it.nr, it.inst, it.opis, r, it.origin === 'nowa' ? 'stwierdzona podczas weryfikacji' : [sd, it.note].filter(Boolean).join(' – ')], fill: [fill, null, null, fill, null], col: [fc, null, null, fc, null] }; }
+          if (typ === 'zanikajace') return { c: [it.nr, [f.element, it.inst].filter(Boolean).join('\n'), it.opis, plName(it), r], fill: [null, null, null, null, fill], col: [null, null, null, null, fc] };
+          if (typ === 'pomiary') return { c: [it.nr, f.typ || '', [f.obwod, f.zab ? 'zab. ' + f.zab : ''].filter(Boolean).join(', ') + (it.opis ? '\n' + it.opis : ''), pomVal(f), kryterium(f), r, plName(it)], fill: [null, null, null, null, null, fill, null], col: [null, null, null, null, null, fc, null] };
+          if (typ === 'dokumentacja') return { c: [it.nr, [f.element, it.inst].filter(Boolean).join('\n'), f.ref || (it.planId ? plName(it) : 'Uwaga ogólna'), it.opis, r], fill: [null, null, null, null, fill], col: [null, null, null, null, fc] };
+          if (typ === 'dokumentacja_ver') { const sd = fmtPlDate(it.statusDate); return { c: [it.nr, [f.element, it.inst, f.ref || (it.planId ? plName(it) : 'Uwaga ogólna')].filter(Boolean).join('\n'), it.opis, r, it.origin === 'nowa' ? 'nowa uwaga z tej rewizji' : [sd, it.note].filter(Boolean).join(' – ')], fill: [fill, null, null, fill, null], col: [fc, null, null, fc, null] }; }
+          return { c: [it.nr, f.element || '', f.ilosc ? fnum(f.ilosc) + ' ' + (f.jm || 'szt.') : '', r, it.opis, plName(it)], fill: [null, null, null, fill, null, null], col: [null, null, null, fc, null, null] };
+        });
+        pdfTable(R, C, rows);
       }
     }
 
-    // ---------- dokumentacja fotograficzna
+    // ---------- rzuty / arkusze z pinezkami i chmurkami (tylko strony z uwagami!)
+    if (o.rzuty) {
+      const pls = PLANS.filter(pl => items.some(i => i.planId === pl.id));
+      const rzutMax = isDoc(typ) ? (o.rzutJak === 'low' ? 1400 : o.rzutJak === 'max' ? 3000 : 2100) : 3000;
+      let k = 0;
+      for (const pl of pls) {
+        k++; prog((isDoc(typ) ? 'Arkusz ' : 'Rzut ') + k + ' z ' + pls.length, 0.1 + 0.2 * k / pls.length);
+        const im = await emb(pl.blobId, rzutMax); if (!im) continue;
+        R.add(pl.w > pl.h * 1.1);
+        R.h1((isDoc(typ) ? 'ARKUSZ: ' : 'RZUT: ') + pl.name);
+        // sprawdź ile wierszy zajmie legenda
+        let lx = MG, legRows = 1;
+        for (const [l] of legend) { const iw = R.w(l, 8.5) + 24; if (lx + iw > MG + R.cw) { lx = MG; legRows++; } lx += iw; }
+        const legH = legRows * 14 + 6;
+        const top = R.y, avH = R.bottom - top - legH;
+        const r = R.img(im, MG, top, R.cw, avH); R.rect(r.x, r.y, r.w, r.h, { st: LINE });
+        const rad = Math.max(5.5, Math.min(9, r.w / 70));
+        for (const it of items.filter(i => i.planId === pl.id)) {
+          const col = colTxt(resCol(it)), shapes = isDoc(typ) && it.f && Array.isArray(it.f.shapes) ? it.f.shapes : [];
+          if (shapes.length) {
+            for (const s of shapes) {
+              const x1 = r.x + clamp01(s.x1) * r.w, y1 = r.y + clamp01(s.y1) * r.h;
+              const x2 = r.x + clamp01(s.x2) * r.w, y2 = r.y + clamp01(s.y2) * r.h;
+              const sw = Math.max(4, x2 - x1), sh = Math.max(4, y2 - y1);
+              if (s.t === 'cloud') {
+                const d = cloudSvgPath(0, 0, sw, sh, Math.max(6, Math.min(sw, sh) * 0.28, r.w / 55));
+                R.page.drawSvgPath(d, { x: x1, y: R.ph - y1, color: hexRgb(col[0]), opacity: 0.12 });
+                R.page.drawSvgPath(d, { x: x1, y: R.ph - y1, borderColor: hexRgb(col[0]), borderWidth: 1.5 });
+              } else {
+                R.rect(x1, y1, sw, sh, { f: col[0], opacity: 0.12 });
+                R.rect(x1, y1, sw, sh, { st: col[0], lw: 1.4 });
+              }
+              R.dot(x1, y1, rad * 0.9, col, String(num(it.nr, 0)));
+            }
+          } else {
+            R.dot(r.x + clamp01(it.x) * r.w, r.y + clamp01(it.y) * r.h, rad, col, String(num(it.nr, 0)));
+          }
+        }
+        let x = MG, ly = R.bottom - legH + 4;
+        for (const [l, col] of legend) {
+          const iw = R.w(l, 8.5) + 24;
+          if (x + iw > MG + R.cw && x > MG) { x = MG; ly += 14; }
+          R.dot(x + 5, ly + 5, 5, col, '');
+          R.text(l, x + 14, ly + 0.5, { s: 8.5 });
+          x += iw;
+        }
+      }
+    }
+
+    // ---------- dokumentacja fotograficzna / wycinki
     if (o.foto && items.length) {
       const list = typ === 'pomiary' ? items.filter(i => i.photo || i.photo2) : items;
       if (list.length) {
-        R.add(); R.h1('DOKUMENTACJA FOTOGRAFICZNA');
+        R.add(); R.h1(isDoc(typ) ? 'WYCINKI Z DOKUMENTACJI I ZDJĘCIA' : 'DOKUMENTACJA FOTOGRAFICZNA');
         const ver = isVer(), cols = ver ? 1 : typ === 'pomiary' ? 2 : (o.kol || 2), gap = 12;
         const cw = (R.cw - gap * (cols - 1)) / cols, phH = ver ? (cw / 2 - 4) * 0.75 : cols === 1 ? Math.min(330, cw * 0.62) : cw * 0.72;
         const card = it => {
           const f = it.f || {}, col = colTxt(resCol(it)), r = resTxt(it);
           let head = num(it.nr, 0) + '  ·  ', lines = [];
           if (typ === 'usterki') { head += it.inst || 'instalacja – nie wybrano'; lines = [[it.opis || '(brak opisu)', false]]; }
-          else if (ver) { head += it.inst || ''; lines = [[it.opis || '(brak opisu)', false], [(it.origin === 'nowa' ? 'Nowa – stwierdzona podczas weryfikacji' : 'Weryfikacja' + (it.statusDate ? ' ' + isoToPl(new Date(it.statusDate).toISOString().slice(0, 10)) : '') + ': ' + r.toLowerCase()) + (it.note ? ' – ' + it.note : ''), true]]; }
-          else if (typ === 'zanikajace') { head += f.element || 'roboty'; lines = [[it.opis || '', false], [(it.inst ? it.inst + '  ·  ' : '') + 'Wynik: ' + (r || '—') + (f.resData ? ' (' + isoToPl(new Date(f.resData).toISOString().slice(0, 10)) + ')' : ''), true]]; }
+          else if (typ === 'weryfikacja') { head += it.inst || ''; lines = [[it.opis || '(brak opisu)', false], [(it.origin === 'nowa' ? 'Nowa – stwierdzona podczas weryfikacji' : 'Weryfikacja' + (it.statusDate ? ' ' + fmtPlDate(it.statusDate) : '') + ': ' + r.toLowerCase()) + (it.note ? ' – ' + it.note : ''), true]]; }
+          else if (typ === 'dokumentacja') { head += [f.element, it.inst].filter(Boolean).join(' · ') || 'uwaga do dokumentacji'; lines = [[it.opis || '(brak opisu)', false]]; if (f.ref) lines.push(['Odniesienie: ' + f.ref, false, 8.5, GRAY]); }
+          else if (typ === 'dokumentacja_ver') { head += [f.element, it.inst].filter(Boolean).join(' · ') || 'uwaga do dokumentacji'; lines = [[it.opis || '(brak opisu)', false], [(it.origin === 'nowa' ? 'Nowa uwaga z tej rewizji' : 'Weryfikacja' + (it.statusDate ? ' ' + fmtPlDate(it.statusDate) : '') + ': ' + r.toLowerCase()) + (it.note ? ' – ' + it.note : ''), true]]; if (f.ref) lines.push(['Odniesienie: ' + f.ref, false, 8.5, GRAY]); }
+          else if (typ === 'zanikajace') { head += f.element || 'roboty'; lines = [[it.opis || '', false], [(it.inst ? it.inst + '  ·  ' : '') + 'Wynik: ' + (r || '—') + (f.resData ? ' (' + fmtPlDate(f.resData) + ')' : ''), true]]; }
           else if (typ === 'pomiary') { head += f.typ || 'pomiar'; lines = [[(f.obwod || '') + (f.zab ? ', zab. ' + f.zab : ''), false], [(pomVal(f) || 'brak wartości') + (kryterium(f) ? '  (kryterium ' + kryterium(f) + ')' : '') + (r ? '  –  ' + r : ''), true], [it.opis || '', false]]; }
           else { head += (f.element || 'element') + (f.ilosc ? ' – ' + fnum(f.ilosc) + ' ' + (f.jm || 'szt.') : ''); lines = [[(r ? 'Stan: ' + r : 'Stan: nie oceniono') + (it.inst ? '  ·  ' + it.inst : ''), true], [it.opis || '', false]]; }
-          lines.push(['Rzut: ' + plName(it), false, 8.5, GRAY]);
+          lines.push([(isDoc(typ) ? 'Arkusz: ' : 'Rzut: ') + (it.planId ? plName(it) : (isDoc(typ) ? 'Uwaga ogólna' : '—')), false, 8.5, GRAY]);
           const photos = ver ? [[it.photo, 'PRZED', 1], [it.photoPo, 'PO', 1]] : [[it.photo, '', it.photo2 ? 0.62 : 1]].concat(it.photo2 ? [[it.photo2, 'kontekst', 0.38]] : []);
           const tw = cw - 8, th = lines.filter(l => l[0]).reduce((s, l) => s + R.paraH(l[0], tw, { s: l[2] || 9.5, b: l[1] }) + 2, 0);
           return { it, head, col, r, lines, photos, h: 16 + 4 + (it.photo || it.photo2 || it.photoPo || ver ? phH + 6 : 0) + th + 6 };
         };
         const drawCard = async (cd, x, y) => {
           R.rect(x, y, cw, cd.h, { st: LINE }); R.rect(x, y, cw, 16, { f: cd.col[0] });
-          const rt = typ === 'usterki' ? (cd.r || '') : cd.r || ''; const rw = rt ? R.w(rt, 9, true) + 8 : 0;
+          const rt = cd.r || ''; const rw = rt ? R.w(rt, 9, true) + 8 : 0;
           const hl = R.wrap(cd.head, 9.5, cw - 18 - rw, true); R.text(hl[0] + (hl.length > 1 ? '…' : ''), x + 5, y + 3.2, { s: 9.5, b: true, c: cd.col[1] }); if (rt) R.text(rt, x, y + 3.5, { s: 9, b: true, c: cd.col[1], al: 'r', w: cw - 5 });
           let yy = y + 20;
           if (cd.it.photo || cd.it.photo2 || cd.it.photoPo || ver) {
@@ -322,11 +400,12 @@ async function makePdf(o) {
     prog('Zapisywanie pliku…', 0.98);
     const bytes = await doc.save();
     const blob = new Blob([bytes], { type: 'application/pdf' });
-    const name = safeName((typ === 'zanikajace' ? 'Protokol_odbioru_' : typ === 'pomiary' ? 'Pomiary_' : typ === 'wizja' ? 'Wizja_lokalna_' : isVer() ? 'Weryfikacja_' : 'Raport_') + (D.dObiekt || P.name)) + '_' + today() + '.pdf';
+    const name = safeName((typ === 'zanikajace' ? 'Protokol_odbioru_' : typ === 'pomiary' ? 'Pomiary_' : typ === 'wizja' ? 'Wizja_lokalna_' : typ === 'dokumentacja' ? 'Weryfikacja_projektu_' : typ === 'dokumentacja_ver' ? 'Weryfikacja_rewizji_' : isVer() ? 'Weryfikacja_' : 'Raport_') + (D.dObiekt || P.name)) + '_' + today() + '.pdf';
     await offerFile(blob, name, 'application/pdf', `<b>${esc(name)}</b><br><span class="muted">${n} stron · ${items.length} ${esc(M.items)}</span>${o.html ? '<br><span class="muted small">Po zamknięciu tego okna przygotuję plik HTML.</span>' : ''}`, null);
     if (o.html) { await waitDlgClosed(); await makeHtml(); }
   } catch (err) { console.error(err); dlgClose(); await info('Nie udało się utworzyć PDF', err.message || String(err)); }
 }
+
 // tabela z zawijaniem tekstu i powtarzanym nagłówkiem
 function pdfTable(R, cols, rows, onRow) {
   const W = cols.map(c => c.w * R.cw), s = 9, pad = 3.5, lh = s * 1.18;
@@ -350,25 +429,35 @@ function pdfTable(R, cols, rows, onRow) {
   });
 }
 
-// ---------------------------------------------------------------- opisy z AI (Claude): kopiuj polecenie → wklej odpowiedź
-$('#bAi').onclick = () => aiDialog();
+// ---------------------------------------------------------------- opisy z AI (Redaktor AI: kopiuj–wklej LUB opcjonalne API z paczkowaniem)
+if ($('#bAi')) $('#bAi').onclick = () => aiDialog();
 function aiLines() {
   return ITEMS.filter(it => (it.opis || '').trim()).sort((a, b) => num(a.nr, 0) - num(b.nr, 0)).map(it => {
-    const ctx = isAlt() ? [(it.f || {}).element, it.inst] : [it.inst, it.kat];
+    const ctx = isDoc() ? [(it.f || {}).element, it.inst, (it.f || {}).ref, (it.f || {}).klasyf] : isAlt() ? [(it.f || {}).element, it.inst] : [it.inst, it.kat];
     return '#' + num(it.nr, 0) + ' [' + ctx.filter(Boolean).join('; ') + ']: ' + it.opis.trim().replace(/\s*\n\s*/g, ' / ');
   });
 }
 function aiPrompt(lines) {
-  const co = { usterki: 'opisy usterek z przeglądu', weryfikacja: 'opisy usterek z przeglądu', zanikajace: 'opisy odbieranych robót zanikających', wizja: 'opisy stanu istniejącego z wizji lokalnej' }[P.type] || 'opisy';
+  const co = {
+    usterki: 'opisy usterek z przeglądu',
+    weryfikacja: 'opisy usterek z przeglądu',
+    zanikajace: 'opisy odbieranych robót zanikających',
+    wizja: 'opisy stanu istniejącego z wizji lokalnej',
+    dokumentacja: 'uwagi inspektora nadzoru do weryfikowanej dokumentacji projektowej',
+    dokumentacja_ver: 'uwagi inspektora nadzoru do dokumentacji projektowej'
+  }[P.type] || 'opisy';
+  const extraDoc = isDoc()
+    ? '\nDodatkowo (weryfikacja projektu): formułuj uwagi precyzyjnym językiem formalnej karty weryfikacji projektu kierowanej do projektanta (np. „Należy uzupełnić schemat rozdzielnicy RG-1 o…”, „Wskazana niezgodność doboru zabezpieczenia z przekrojem przewodu – do korekty.”).'
+    : '';
   return `Jesteś redaktorem raportów inspektora nadzoru inwestorskiego (instalacje elektryczne i teletechniczne). Popraw poniższe ${co}.
 
 Zasady:
-1. Popraw literówki, interpunkcję, wielkie litery i styl: rzeczowo, technicznie, bezosobowo (np. „Brak opisu obwodów na drzwiach rozdzielnicy RG-1.”). Tekst dyktowany zamień na poprawne zdania.
+1. Popraw literówki, interpunkcję, wielkie litery i styl: rzeczowo, technicznie, bezosobowo. Tekst dyktowany zamień na poprawne zdania.${extraDoc}
 2. Nie zmieniaj znaczenia i NIE dodawaj faktów, których nie ma w opisie (lokalizacji, ilości, oznaczeń, przyczyn).
-3. Zachowaj bez zmian wszystkie oznaczenia: rozdzielnice, obwody, numery pomieszczeń, typy kabli i przekroje.
-4. Możesz dopisać krótkie zalecenie („Do uzupełnienia.”, „Do poprawy.”, „Należy …”), tylko jeśli wynika wprost z opisu.
+3. Zachowaj bez zmian wszystkie oznaczenia: rozdzielnice, obwody, numery rysunków, numery pomieszczeń, typy kabli i przekroje.
+4. Możesz dopisać krótkie zalecenie („Do uzupełnienia.”, „Do korekty.”, „Należy …”), tylko jeśli wynika wprost z opisu.
 5. NIE podawaj numerów paragrafów, punktów ani tabel norm i przepisów. Numer normy (np. PN-HD 60364-5-52) wolno dodać tylko wtedy, gdy masz pewność, że dotyczy tematu. Jeżeli autor sam podał powołanie – zostaw je dokładnie tak, jak jest.
-6. Jeden opis = jedna linia. Kontekst w nawiasie kwadratowym [rodzaj instalacji; kategoria] jest tylko pomocą – nie przepisuj go.
+6. Jeden opis = jedna linia. Kontekst w nawiasie kwadratowym [...] jest tylko pomocą – nie przepisuj go.
 7. Odpowiedz WYŁĄCZNIE listą w formacie „#numer: poprawiony opis”, w tej samej kolejności, bez komentarzy i bez bloków kodu.
 
 ${lines.join('\n')}`;
@@ -379,44 +468,113 @@ async function copyText(t) {
     let ok = false; try { ok = document.execCommand('copy'); } catch (e2) {} ta.remove(); return ok;
   }
 }
+function parseAiResponse(raw, itemList = ITEMS) {
+  const ch = [];
+  const seen = new Set();
+  for (const l of String(raw || '').split(/\r?\n/)) {
+    const m = /^\s*[*\-•]*\s*#?\s*(\d+)\s*[:.)–—\-]\s*(.+?)\s*$/.exec(l); if (!m) continue;
+    const nr = +m[1];
+    if (seen.has(nr)) continue;
+    const it = itemList.find(i => num(i.nr, 0) === nr); if (!it) continue;
+    const nv = m[2].replace(/\s+\/\s+/g, '\n').replace(/^\*\*|\*\*$/g, '').trim();
+    if (nv) { seen.add(nr); ch.push({ it, nv, same: nv === (it.opis || '').trim() }); }
+  }
+  return ch;
+}
+function showAiCompare(ch, expectedCount = 0) {
+  if (!ch.length) { toast('Nie znalazłem pozycji w odpowiedzi – wymagany format „#nr: opis”', 3500); return; }
+  const missingWarn = expectedCount > ch.length
+    ? `<p class="muted small" style="color:#8a5a00;background:#fff3cd;padding:8px 10px;border-radius:8px;margin-top:0">Uwaga: AI zwróciło ${ch.length} z ${expectedCount} wysłanych pozycji – pozostałe pozostaną bez zmian.</p>`
+    : '';
+  dlg(`<h3>Redaktor AI – porównanie i edycja (${ch.length})</h3>
+    ${missingWarn}
+    <p class="muted small">Po lewej Twoja uwaga, po prawej propozycja redaktora (możesz ją dowolnie edytować). Zaznacz dla każdej pozycji, którą wersję przyjąć.</p>
+    <div class="ai-cmp">${ch.map((c, i) => `<div class="ai-row${c.same ? ' keep-orig' : ''}" data-row="${i}">
+      <div class="ai-row-h">
+        <b>#${esc(num(c.it.nr, 0))}${c.same ? ' <span class="muted small">(bez zmian)</span>' : ''}</b>
+        <div class="seg" style="flex:none;width:auto">
+          <button class="sm${c.same ? ' on' : ''}" data-pick="orig" data-i="${i}">Zostaw moją</button>
+          <button class="sm${c.same ? '' : ' on'}" data-pick="ai" data-i="${i}">Przyjmij redaktora</button>
+        </div>
+      </div>
+      <div class="ai-cols">
+        <div><div class="muted small" style="margin-bottom:4px">Twoja uwaga</div><div class="ai-orig">${esc(c.it.opis || '')}</div></div>
+        <div class="ai-prop"><div class="muted small" style="margin-bottom:4px">Propozycja redaktora (edytowalna)</div><textarea data-ed="${i}">${esc(c.nv)}</textarea></div>
+      </div>
+    </div>`).join('')}</div>
+    <div class="row" style="margin-top:12px"><button class="grow" id="dClose">Anuluj</button><button class="pri grow" id="aiOk">Zastosuj wybrane</button></div>`);
+  $('#dlgIn').classList.add('wide');
+  dlgOnClose = () => $('#dlgIn').classList.remove('wide');
+  $('#dClose').onclick = dlgClose;
+  $('#dlgIn').onclick = e => {
+    const b = e.target.closest('[data-pick]'); if (!b) return;
+    const row = b.closest('[data-row]');
+    const keepOrig = b.dataset.pick === 'orig';
+    row.classList.toggle('keep-orig', keepOrig);
+    row.querySelectorAll('[data-pick]').forEach(x => x.classList.toggle('on', x === b));
+  };
+  // oninput zamiast addEventListener (czyszczone w dlgClose – zero wycieku pamięci)
+  $('#dlgIn').oninput = e => {
+    const ta = e.target.closest('[data-ed]'); if (!ta) return;
+    const row = ta.closest('[data-row]');
+    if (row.classList.contains('keep-orig')) {
+      row.classList.remove('keep-orig');
+      row.querySelectorAll('[data-pick]').forEach(x => x.classList.toggle('on', x.dataset.pick === 'ai'));
+    }
+  };
+  $('#aiOk').onclick = async () => {
+    const chosen = [];
+    document.querySelectorAll('#dlgIn [data-row]').forEach(row => {
+      if (row.classList.contains('keep-orig')) return;
+      const i = +row.dataset.row, ta = row.querySelector('[data-ed]');
+      const nv = (ta ? ta.value : ch[i].nv).trim();
+      if (nv && nv !== (ch[i].it.opis || '').trim()) chosen.push({ it: ch[i].it, nv });
+    });
+    if (!chosen.length) { dlgClose(); toast('Nie wprowadzono zmian'); return; }
+    for (const it of ITEMS) delete it.opisPrev;
+    for (const c of chosen) { c.it.opisPrev = c.it.opis || ''; c.it.opis = c.nv; c.it.updated = Date.now(); }
+    for (const it of ITEMS) await put('items', it);
+    await touch(); dlgClose(); renderList(); toast('Zmieniono ' + chosen.length + ' opisów (można cofnąć)', 3000);
+  };
+}
+
 function aiDialog() {
   const lines = aiLines(); const undo = ITEMS.filter(it => it.opisPrev != null).length;
-  if (!lines.length && !undo) { info('Brak opisów', 'Najpierw wpisz (albo podyktuj) opisy – potem możesz je wygładzić przez AI.'); return; }
-  dlg(`<h3>Opisy z AI</h3>
-    <p class="small"><b>1.</b> Skopiuj polecenie z opisami (${lines.length}).<br><b>2.</b> Wklej je w aplikacji Claude i wyślij.<br><b>3.</b> Skopiuj odpowiedź Claude i wklej poniżej.</p>
+  if (!lines.length && !undo) { info('Brak opisów', 'Najpierw wpisz (albo podyktuj) opisy – potem możesz je zredagować przez AI.'); return; }
+  const apiReady = hasAiKey();
+  const provName = apiReady ? (SET.ai.provider === 'claude' ? 'Claude API' : 'Gemini API') : '';
+  dlg(`<h3>Redaktor AI (${lines.length} ${lines.length === 1 ? 'opis' : 'opisów'})</h3>
+    ${apiReady ? `<div class="card" style="background:#f0f7f4;border-color:#b7dfc9;margin-bottom:10px">
+      <b>Tryb automatyczny (${esc(provName)})</b>
+      <p class="muted small" style="margin:4px 0 8px">Wyśle wyłącznie teksty uwag (duże listy dzielone są automatycznie na paczki po 25 pozycji) i otworzy okno porównania.</p>
+      <div class="row"><button class="doc-pri grow" id="aiAuto">Zredaguj automatycznie</button><button class="sm" id="aiCfg">Ustawienia API</button></div>
+    </div>` : `<p class="muted small">Tryb bez klucza (kopiuj–wklej). Jeśli chcesz redagować jednym kliknięciem, możesz wpisać własny klucz API w <a href="#" id="aiCfg">Ustawieniach AI</a>.</p>`}
+    <p class="small"><b>1.</b> Skopiuj polecenie z opisami (${lines.length}).<br><b>2.</b> Wklej w Claude / Gemini / ChatGPT i wyślij.<br><b>3.</b> Wklej odpowiedź poniżej i kliknij „Porównaj i edytuj”.</p>
     <div class="row"><button class="pri grow" id="aiCopy">1. Kopiuj polecenie</button><a class="grow" href="https://claude.ai/new" target="_blank" rel="noopener"><button class="grow" style="width:100%">2. Otwórz Claude</button></a></div>
-    <label for="aiIn">3. Odpowiedź z Claude</label><textarea id="aiIn" style="min-height:140px" placeholder="#1: …&#10;#2: …"></textarea>
-    <p class="muted small">Nic nie zmieni się bez Twojej zgody – zobaczysz porównanie i zaznaczysz, co przyjąć. Na telefonie zdjęcia ani rzuty nigdzie nie są wysyłane – tylko tekst, który sam wkleisz.</p>
-    <div class="row" style="margin-top:10px">${undo ? `<button class="grow sm" id="aiUndo">Cofnij poprzednie poprawki (${undo})</button>` : ''}<button class="grow" id="dClose">Zamknij</button><button class="pri grow" id="aiChk">Porównaj</button></div>`);
+    <label for="aiIn">3. Odpowiedź z AI</label><textarea id="aiIn" style="min-height:130px" placeholder="#1: …&#10;#2: …"></textarea>
+    <p class="muted small">Nic nie zmieni się bez Twojej zgody – w kolejnym oknie zobaczysz swoją uwagę obok propozycji redaktora i będziesz mógł ją poprawić.</p>
+    <div class="row" style="margin-top:10px">${undo ? `<button class="grow sm" id="aiUndo">Cofnij poprzednie poprawki (${undo})</button>` : ''}<button class="grow" id="dClose">Zamknij</button><button class="pri grow" id="aiChk">Porównaj i edytuj</button></div>`);
   $('#dClose').onclick = dlgClose;
-  $('#aiCopy').onclick = async () => { toast(await copyText(aiPrompt(lines)) ? 'Skopiowano – wklej w Claude' : 'Nie udało się skopiować – zaznacz tekst ręcznie', 3000); };
+  if ($('#aiCfg')) $('#aiCfg').onclick = e => { e.preventDefault(); aiSettingsDialog(); };
+  if ($('#aiAuto')) $('#aiAuto').onclick = async () => {
+    const btn = $('#aiAuto'); btn.disabled = true; btn.textContent = 'Redagowanie…';
+    try {
+      const resp = await callAiApiBatched(lines, aiPrompt, (cur, tot) => {
+        btn.textContent = tot > 1 ? `Redagowanie (${cur}/${tot})…` : 'Redagowanie…';
+      });
+      showAiCompare(parseAiResponse(resp), lines.length);
+    } catch (err) {
+      btn.disabled = false; btn.textContent = 'Zredaguj automatycznie';
+      await info('Błąd wywołania AI', err.message || String(err));
+    }
+  };
+  $('#aiCopy').onclick = async () => { toast(await copyText(aiPrompt(lines)) ? 'Skopiowano – wklej w AI' : 'Nie udało się skopiować – zaznacz tekst ręcznie', 3000); };
   if ($('#aiUndo')) $('#aiUndo').onclick = async () => {
     if (!await confirmDlg('Cofnąć poprawki AI?', 'Przywrócę opisy sprzed ostatniego „Zastosuj”.', 'Cofnij', false)) return;
     for (const it of ITEMS.filter(i => i.opisPrev != null)) { it.opis = it.opisPrev; delete it.opisPrev; await put('items', it); }
     await touch(); renderList(); toast('Przywrócono poprzednie opisy');
   };
-  $('#aiChk').onclick = () => {
-    const ch = [];
-    for (const l of $('#aiIn').value.split(/\r?\n/)) {
-      const m = /^\s*[*\-•]*\s*#?\s*(\d+)\s*[:.)–\-]\s*(.+?)\s*$/.exec(l); if (!m) continue;
-      const it = ITEMS.find(i => num(i.nr, 0) === +m[1]); if (!it) continue;
-      const nv = m[2].replace(/\s+\/\s+/g, '\n').replace(/^\*\*|\*\*$/g, '');
-      if (nv && nv !== (it.opis || '').trim()) ch.push({ it, nv });
-    }
-    if (!ch.length) { toast('Nie znalazłem zmian – wklej odpowiedź w formacie „#nr: opis”', 3500); return; }
-    dlg(`<h3>Zmiany: ${ch.length}</h3><div class="lib" style="max-height:58vh">${ch.map((c, i) => `<div><label class="chk"><input type="checkbox" data-i="${i}" checked> <b>${esc(num(c.it.nr, 0))}</b></label>
-      <span class="muted small" style="text-decoration:line-through">${esc(c.it.opis)}</span><br>${esc(c.nv)}</div>`).join('')}</div>
-      <div class="row" style="margin-top:12px"><button class="grow" id="dClose">Anuluj</button><button class="pri grow" id="aiOk">Zastosuj zaznaczone</button></div>`);
-    $('#dClose').onclick = dlgClose;
-    $('#aiOk').onclick = async () => {
-      const sel = [...document.querySelectorAll('#dlgIn [data-i]')].filter(x => x.checked).map(x => ch[+x.dataset.i]);
-      for (const it of ITEMS) delete it.opisPrev;
-      for (const c of sel) { c.it.opisPrev = c.it.opis || ''; c.it.opis = c.nv; c.it.updated = Date.now(); }
-      for (const it of ITEMS) await put('items', it);
-      await touch(); dlgClose(); renderList(); toast('Zmieniono ' + sel.length + ' opisów (można cofnąć)', 3000);
-    };
-  };
+  $('#aiChk').onclick = () => showAiCompare(parseAiResponse($('#aiIn').value), lines.length);
 }
 
-// czekamy, aż użytkownik zamknie okno z gotowym plikiem (żeby drugi plik nie zasłonił pierwszego)
 function waitDlgClosed() { return new Promise(res => { const t = setInterval(() => { if (!$('#dlg').classList.contains('on')) { clearInterval(t); res(); } }, 250); }); }

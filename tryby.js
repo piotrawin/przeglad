@@ -1,11 +1,19 @@
 'use strict';
 // ======================================================================
-//  Tryby (rodzaje przeglądów). Tryb usterek zostaje bez zmian – nowe tryby
-//  mają własne pola w arkuszu (kontener #shAlt) i własne kolory pinezek.
+//  Tryby (rodzaje przeglądów) + kalkulator kryteriów pomiarowych (V6)
 // ======================================================================
 const ZAN_RES = [['Odebrano', '#2E7D32'], ['Odebrano z uwagami', '#ED7D31'], ['Nie odebrano', '#C00000']];
 const POM_RES = [['Pozytywny', '#2E7D32'], ['Negatywny', '#C00000']];
 const WIZ_RES = [['Dobry', '#2E7D32'], ['Do naprawy', '#ED7D31'], ['Do wymiany', '#C00000'], ['Do sprawdzenia', '#2F75B5']];
+const DOC_RES = [['Niezgodność (do poprawy)', '#C00000'], ['Brak / do uzupełnienia', '#ED7D31'], ['Do wyjaśnienia', '#2F75B5'], ['Zalecenie', '#6B7280']];
+const DOC_VER_STATS = ['Nieuwzględniono', 'Częściowo', 'Uwzględniono'];
+const DOC_VER_COL = { 'Nieuwzględniono': ['#C00000', '#fff'], 'Częściowo': ['#ED7D31', '#fff'], 'Uwzględniono': ['#2E7D32', '#fff'], 'Nowa': ['#7030A0', '#fff'] };
+const DOC_EL = ['Opis techniczny', 'Rzut instalacji', 'Schemat jednokreskowy rozdzielnicy', 'Obliczenia / bilans mocy / spadki napięć',
+  'Dobór zabezpieczeń / selektywność / SPD', 'Ochrona przeciwporażeniowa / uziemienia / odgromowa', 'Ochrona ppoż. / PWP / scenariusz pożarowy',
+  'Koordynacja międzybranżowa (kolizja)', 'Karta materiałowa (KZM) / dobór urządzeń', 'Zestawienie materiałów / przedmiar / kosztorys',
+  'Brakujący rysunek / dokument / uzgodnienie', 'Inne'];
+const DOC_STADIA = ['Projekt budowlany (PB)', 'Projekt techniczny (PT)', 'Projekt wykonawczy (PW)', 'Dokumentacja powykonawcza', 'Karty materiałowe (KZM)', 'Inne'];
+const DOC_WERDYKTY = ['Zaopiniowano pozytywnie', 'Zaopiniowano z uwagami', 'Zwrócono do poprawy i ponownego przedłożenia'];
 const ZAN_EL = ['Uziom fundamentowy / otokowy', 'Połączenia wyrównawcze (przed zakryciem)', 'Przewody i kable pod tynkiem', 'Rury osłonowe / peszle w stropie lub posadzce',
   'Puszki instalacyjne i rozgałęźne', 'Trasy kablowe nad sufitem podwieszanym', 'Kable w ziemi (głębokość, piasek, folia, rury)', 'Przepusty i uszczelnienia ppoż.',
   'Przewody odprowadzające instalacji odgromowej (pod elewacją)', 'Okablowanie teletechniczne w ścianach / stropach', 'Kanały i koryta podposadzkowe', 'Inne roboty zanikające'];
@@ -37,34 +45,51 @@ const MODES = {
     opis: 'punkty pomiarowe na rzucie: Zs, izolacja, RCD, uziemienie, oświetlenie awaryjne – ocena automatyczna' },
   wizja: { typ: 'wizja', nazwa: 'Wizja lokalna / inwentaryzacja', item: 'Element', items: 'elementów', add: '+ Element', opisL: 'Opis stanu, ustalenia',
     title: 'NOTATKA Z WIZJI LOKALNEJ – INWENTARYZACJA STANU ISTNIEJĄCEGO', res: WIZ_RES, resKey: 'stan', resL: 'Stan', badge: ['Wizja lokalna', '#fdf0e0', '#8a4b00'],
-    opis: 'stan istniejący przed remontem lub przejęciem: elementy, ilości, stan, zdjęcia, zestawienie' } };
-const ALT = ['zanikajace', 'pomiary', 'wizja'];
+    opis: 'stan istniejący przed remontem lub przejęciem: elementy, ilości, stan, zdjęcia, zestawienie' },
+  dokumentacja: { typ: 'dokumentacja', nazwa: 'Weryfikacja dokumentacji projektowej', item: 'Uwaga', items: 'uwag', add: '+ Uwaga', opisL: 'Treść uwagi do dokumentacji',
+    title: 'KARTA WERYFIKACJI DOKUMENTACJI PROJEKTOWEJ', res: DOC_RES, resKey: 'klasyf', resL: 'Klasyfikacja', badge: ['Dokumentacja', '#e3f3ec', '#0f5132'],
+    opis: 'rzuty, schematy i opisy PDF: pinezki, chmurki, prostokąty, wycinki, rewizje projektu' },
+  dokumentacja_ver: { typ: 'dokumentacja_ver', nazwa: 'Weryfikacja rewizji dokumentacji', item: 'Uwaga', items: 'uwag', add: '+ Uwaga', opisL: 'Treść uwagi do dokumentacji',
+    title: 'KARTA WERYFIKACJI REWIZJI DOKUMENTACJI PROJEKTOWEJ', res: DOC_RES, resKey: 'klasyf', resL: 'Klasyfikacja', badge: ['Weryfikacja projektu', '#e9dcf5', '#5a2390'],
+    opis: 'sprawdzenie wprowadzenia uwag w nowej rewizji dokumentacji projektowej' } };
+
+const ALT = ['zanikajace', 'pomiary', 'wizja', 'dokumentacja', 'dokumentacja_ver'];
+const ALT_OTHER = ['zanikajace', 'pomiary', 'wizja'];
+const isDoc = (t = P && P.type) => t === 'dokumentacja' || t === 'dokumentacja_ver';
+const isDocVer = (t = P && P.type) => t === 'dokumentacja_ver';
+const isAnyVer = (t = P && P.type) => t === 'weryfikacja' || t === 'dokumentacja_ver';
 const modeOf = t => MODES[t] || MODES.usterki;
 const mode = () => modeOf(P && P.type);
 const isAlt = () => !!(P && ALT.includes(P.type));
 const pnum = v => { const n = parseFloat(String(v ?? '').replace(',', '.').replace(/\s/g, '')); return Number.isFinite(n) ? n : NaN; };
 const fnum = v => { const n = pnum(v); if (!Number.isFinite(n)) return String(v ?? ''); return String(Math.round(n * 1000) / 1000).replace('.', ','); };
 const itF = it => (it.f || (it.f = {}));
-// wynik / stan pozycji w trybach dodatkowych
-function resOf(it, typ = P && P.type) { const m = modeOf(typ); return m.res ? ((it.f || {})[m.resKey] || '') : ''; }
+
+function resOf(it, typ = P && P.type) {
+  if (typ === 'dokumentacja_ver') return statOf(it, typ);
+  const m = modeOf(typ); return m.res ? ((it.f || {})[m.resKey] || '') : '';
+}
 function resCol(it, typ = P && P.type) {
-  if (typ === 'weryfikacja') return SCOL[statOf(it)] || null;
+  if (typ === 'weryfikacja') return SCOL[statOf(it, typ)] || null;
+  if (typ === 'dokumentacja_ver') return DOC_VER_COL[statOf(it, typ)] || null;
   if (!ALT.includes(typ)) return KCOL[it.kat] || null;
   const r = resOf(it, typ), e = modeOf(typ).res.find(x => x[0] === r);
   return e ? [e[1], '#fff'] : null;
 }
-// pomiary: granice i ocena
-function zsLimit(zab) {
-  const m = /^\s*([BCD])\s*(\d+(?:[.,]\d+)?)/i.exec(String(zab || '')); if (!m) return NaN;
-  const k = { B: 5, C: 10, D: 20 }[m[1].toUpperCase()], In = pnum(m[2]);
-  const U0 = pnum((P && P.dane && P.dane.dU0) || 230) || 230;
-  return Math.round(zsWsp() * U0 / (k * In) * 100) / 100;
-}
-function zsWsp() {
-  const v = String((P && P.dane && P.dane.dZsK) || '2/3').trim().replace(',', '.');
+
+// pomiary: granice i ocena (czyste funkcje z opcjonalnym nadpisaniem danych do testów)
+function zsWsp(dane = P && P.dane) {
+  const v = String((dane && dane.dZsK) || '2/3').trim().replace(',', '.');
   const m = /^(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)$/.exec(v);
   const k = m ? pnum(m[1]) / pnum(m[2]) : pnum(v);
   return Number.isFinite(k) && k > 0 && k <= 1 ? k : 2 / 3;
+}
+function zsLimit(zab, dane = P && P.dane) {
+  const m = /^\s*([BCD])\s*(\d+(?:[.,]\d+)?)/i.exec(String(zab || '')); if (!m) return NaN;
+  const k = { B: 5, C: 10, D: 20 }[m[1].toUpperCase()], In = pnum(m[2]);
+  if (!Number.isFinite(In) || In <= 0) return NaN;
+  const U0 = pnum((dane && dane.dU0) || 230) || 230;
+  return Math.round(zsWsp(dane) * U0 / (k * In) * 100) / 100;
 }
 const RCD_K = { AC: [0.5, 1], A: [0.35, 1.4], B: [0.5, 2] };
 function rcdLim(f) { const n = pnum(f.idn || 30), k = RCD_K[f.rcdTyp] || RCD_K.AC; return Number.isFinite(n) ? [fnum(n * k[0]), fnum(n * k[1])] : ['', '']; }
@@ -82,16 +107,26 @@ function kryterium(f) {
   return (k === 'max' ? '≤ ' : '≥ ') + fnum(f.limit) + ' ' + j;
 }
 const pomVal = f => (f.wart !== '' && f.wart != null) ? fnum(f.wart) + ' ' + (f.jedn || '') : '';
+
 // teksty na liście i w raporcie
 function altHead(it) {
   const f = it.f || {};
   if (P.type === 'pomiary') return f.typ || 'Pomiar – wybierz rodzaj';
+  if (isDoc()) return f.element || it.inst || 'Uwaga do dokumentacji';
   return f.element || (P.type === 'wizja' ? 'Element – nie wybrano' : 'Roboty – nie wybrano');
 }
 function altSub(it) {
   const f = it.f || {}, r = resOf(it), pl = PLANS.find(p => p.id === it.planId), c = resCol(it);
   const parts = [r ? `<b style="color:${c ? c[0] : '#333'}">${esc(r)}</b>` : '<span>bez oceny</span>'];
   if (P.type === 'pomiary') { if (f.obwod) parts.push(esc(f.obwod)); }
+  else if (isDoc()) {
+    if (isDocVer() && f.klasyf) parts.push(esc(f.klasyf));
+    if (it.inst) parts.push(esc(it.inst));
+    if (f.ref) parts.push(esc(f.ref));
+    else parts.push(esc(pl ? pl.name : 'uwaga ogólna'));
+    if (Array.isArray(f.shapes) && f.shapes.length) parts.push(f.shapes.length + ' zazn.');
+    return parts.join(' · ');
+  }
   else if (P.type === 'wizja') { if (f.ilosc) parts.push(esc(fnum(f.ilosc) + ' ' + (f.jm || 'szt.'))); if (it.inst) parts.push(esc(it.inst)); }
   else if (it.inst) parts.push(esc(it.inst));
   parts.push(esc(pl ? pl.name : 'bez rzutu'));
@@ -110,7 +145,7 @@ const segRes = (m, v) => `<div class="seg wrap" id="aRes">${m.res.map(r => `<but
 const elSelect = (list, v) => { const o = list.slice(); if (v && !o.includes(v)) o.push(v); return `<select id="aEl" class="grow"><option value="">— wybierz —</option>${o.map(x => `<option${x === v ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select>`; };
 function renderAlt(it) {
   const box = $('#shAlt'); const alt = isAlt();
-  const anchor = P.type === 'pomiary' ? $('#shPhoto') : $('#shKatBox'); if (box.nextElementSibling !== anchor) anchor.parentNode.insertBefore(box, anchor);
+  const anchor = P.type === 'pomiary' ? ($('#shMediaRow') || $('#shPhoto')) : $('#shKatBox'); if (box.nextElementSibling !== anchor) anchor.parentNode.insertBefore(box, anchor);
   box.hidden = !alt; $('#shKatBox').hidden = alt; $('#shLibBox').hidden = alt; $('#shInstBox').hidden = P.type === 'pomiary';
   $('#shOpisL').textContent = mode().opisL;
   $('#shOpis').placeholder = alt ? (P.type === 'pomiary' ? 'np. pomiar przy gnieździe najdalej od rozdzielnicy' : 'Opisz… (możesz dyktować – mikrofon na klawiaturze)') : 'Opisz usterkę… (na iPhonie możesz dyktować – mikrofon na klawiaturze)';
@@ -127,6 +162,11 @@ function renderAlt(it) {
       <label>Kryterium</label><div class="row"><select id="aKier" style="width:92px;flex:none"><option value="max"${(f.kier || t.kier) === 'max' ? ' selected' : ''}>≤ max</option><option value="min"${(f.kier || t.kier) === 'min' ? ' selected' : ''}>≥ min</option><option value="range"${(f.kier || t.kier) === 'range' ? ' selected' : ''}>od – do</option></select>
         <input id="aLim" class="grow" inputmode="decimal" value="${esc(f.limit ?? '')}" placeholder="granica"><input id="aLim2" class="grow" inputmode="decimal" value="${esc(f.limit2 ?? '')}" placeholder="do" ${(f.kier || t.kier) === 'range' ? '' : 'hidden'}></div>
       <label>${esc(m.resL)}</label>${segRes(m, f.wynik)}<p class="muted small" id="aResD">${f.wynik ? (f.wynikR ? 'Ocena wpisana ręcznie.' : 'Ocena automatyczna (z kryterium).') : 'Ocena pojawi się sama po wpisaniu wyniku i kryterium.'}</p>`;
+  } else if (isDoc()) {
+    box.innerHTML = `<label>Część opracowania / element</label><div class="row">${elSelect(DOC_EL, f.element)}<button class="sm" id="aElAdd" style="flex:none">Inny…</button></div>
+      <label for="aRef">Odniesienie (nr rysunku / strona / rozdział / obwód)</label>
+      <input id="aRef" value="${esc(f.ref || '')}" placeholder="np. Rys. E-04, schemat RG-1 / Opis techn. pkt 4.2">
+      <label>${esc(m.resL)}</label>${segRes(m, f.klasyf)}`;
   } else {
     const list = P.type === 'wizja' ? WIZ_EL : ZAN_EL;
     box.innerHTML = `<label>${P.type === 'wizja' ? 'Element' : 'Rodzaj robót / element'}</label><div class="row">${elSelect(list, f.element)}<button class="sm" id="aElAdd" style="flex:none">Inny…</button></div>
@@ -134,58 +174,89 @@ function renderAlt(it) {
       <label>${esc(m.resL)}</label>${segRes(m, f[m.resKey])}<p class="muted small" id="aResD">${f.resData ? 'Ustawiono: ' + esc(fmtDate(f.resData)) : ''}</p>`;
   }
 }
-let altT;
-function altSave(it, now) { clearTimeout(altT); if (now) saveItem(it); else altT = setTimeout(() => saveItem(it), 400); }
-function altRes(it, v, manual) {
-  const m = mode(), f = itF(it); f[m.resKey] = v; f.resData = v ? Date.now() : 0; if (P.type === 'pomiary') f.wynikR = !!manual && !!v;
+
+function altSave(it, now) { scheduleSave(it, !!now); }
+
+async function altRes(it, v, manual) {
+  const m = mode(), f = itF(it);
+  const prev = f[m.resKey];
+  f[m.resKey] = v; f.resData = v ? Date.now() : 0; if (P.type === 'pomiary') f.wynikR = !!manual && !!v;
+  if (isDoc()) it.kat = v;
   document.querySelectorAll('#aRes button').forEach(b => { const on = b.dataset.r === v, c = m.res.find(r => r[0] === b.dataset.r)[1]; b.classList.toggle('on', on); b.style.background = on ? c : ''; b.style.color = on ? '#fff' : ''; });
   const d = $('#aResD'); if (d) d.textContent = P.type === 'pomiary' ? (v ? (manual ? 'Ocena wpisana ręcznie.' : 'Ocena automatyczna (z kryterium).') : 'Ocena pojawi się sama po wpisaniu wyniku i kryterium.') : (v ? 'Ustawiono: ' + fmtDate(f.resData) : '');
   setAltTitle(it);
+  // w trybie dokumentacji: jeśli użytkownik zmienił klasyfikację, odśwież automatyczny wycinek z nowym kolorem chmurki
+  if (isDoc() && manual && prev !== v && it.photoAuto && it.planId) {
+    const pl = PLANS.find(p => p.id === it.planId);
+    if (pl) {
+      await autoCropItem(it, pl, 'photo');
+      if (editItem === it) await showPhoto(it);
+    }
+  }
 }
-function setAltTitle(it) { const r = resOf(it), c = resCol(it); $('#shTitle').innerHTML = esc(mode().item) + ' ' + esc(num(it.nr, 0)) + (r ? ` <span class="vstat" style="background:${c[0]}">${esc(r)}</span>` : ''); }
+
+function setAltTitle(it) {
+  if (isDocVer()) {
+    const st = statOf(it), c = DOC_VER_COL[st] || ['#1F3864', '#fff'];
+    $('#shTitle').innerHTML = esc(mode().item) + ' ' + esc(num(it.nr, 0)) + ` <span class="vstat" style="background:${c[0]}">${esc(st === 'Nowa' ? 'nowa – z rewizji' : st)}</span>`;
+    return;
+  }
+  const r = resOf(it), c = resCol(it); $('#shTitle').innerHTML = esc(mode().item) + ' ' + esc(num(it.nr, 0)) + (r ? ` <span class="vstat" style="background:${c[0]}">${esc(r)}</span>` : '');
+}
 function pomRecalc(it) {
   const f = itF(it); const a = pomEval(f);
   if (a) altRes(it, a, false); else if (!f.wynikR) altRes(it, '', false);
 }
-$('#shAlt').addEventListener('input', e => {
-  const it = editItem; if (!it || !isAlt()) return; const f = itF(it), id = e.target.id, v = e.target.value;
-  if (id === 'aObw') f.obwod = v;
-  else if (id === 'aIl') f.ilosc = v;
-  else if (id === 'aJedn') f.jedn = v;
-  else if (id === 'aZab') { f.zab = v; const l = zsLimit(v); if (Number.isFinite(l)) { f.limit = String(l).replace('.', ','); $('#aLim').value = f.limit; } pomRecalc(it); }
-  else if (id === 'aIdn') { f.idn = v; const n = pnum(v); if (Number.isFinite(n)) { [f.limit, f.limit2] = rcdLim(f); $('#aLim').value = f.limit; $('#aLim2').value = f.limit2; } pomRecalc(it); }
-  else if (id === 'aWart' || id === 'aLim' || id === 'aLim2') { f[{ aWart: 'wart', aLim: 'limit', aLim2: 'limit2' }[id]] = v; pomRecalc(it); }
-  else return;
-  altSave(it);
-});
-$('#shAlt').addEventListener('change', e => {
-  const it = editItem; if (!it || !isAlt()) return; const f = itF(it), id = e.target.id, v = e.target.value;
-  if (id === 'aEl') { f.element = v; setAltTitle(it); }
-  else if (id === 'aJm') f.jm = v;
-  else if (id === 'aRcd') { f.rcdTyp = v; [f.limit, f.limit2] = rcdLim(f); $('#aLim').value = f.limit; $('#aLim2').value = f.limit2; pomRecalc(it); }
-  else if (id === 'aKier') { f.kier = v; $('#aLim2').hidden = v !== 'range'; pomRecalc(it); }
-  else if (id === 'aTyp') {
-    const t = PT(v); f.typ = v; f.jedn = t.j; f.kier = t.kier; f.limit = t.lim != null ? fnum(t.lim) : ''; f.limit2 = '';
-    if (t.zab && Number.isFinite(zsLimit(f.zab))) f.limit = fnum(zsLimit(f.zab));
-    if (t.idn) { f.idn = f.idn || '30'; [f.limit, f.limit2] = rcdLim(f); }
-    f.wynikR = false; renderAlt(it); pomRecalc(it);
-  } else return;
-  altSave(it, true);
-});
-$('#shAlt').addEventListener('click', async e => {
-  const it = editItem; if (!it || !isAlt()) return;
-  const b = e.target.closest('#aRes button');
-  if (b) { const m = mode(); const v = itF(it)[m.resKey] === b.dataset.r ? '' : b.dataset.r; altRes(it, v, true); altSave(it, true); return; }
-  if (e.target.id === 'aElAdd') {
-    const v = await ask(P.type === 'wizja' ? 'Element' : 'Rodzaj robót', { value: itF(it).element || '' }); if (!v) return;
-    itF(it).element = v; renderAlt(it); setAltTitle(it); altSave(it, true);
-  }
-});
+
+if ($('#shAlt')) {
+  $('#shAlt').addEventListener('input', e => {
+    const it = editItem; if (!it || !isAlt()) return; const f = itF(it), id = e.target.id, v = e.target.value;
+    if (id === 'aObw') f.obwod = v;
+    else if (id === 'aRef') f.ref = v;
+    else if (id === 'aIl') f.ilosc = v;
+    else if (id === 'aJedn') f.jedn = v;
+    else if (id === 'aZab') { f.zab = v; const l = zsLimit(v); if (Number.isFinite(l)) { f.limit = String(l).replace('.', ','); $('#aLim').value = f.limit; } pomRecalc(it); }
+    else if (id === 'aIdn') { f.idn = v; const n = pnum(v); if (Number.isFinite(n)) { [f.limit, f.limit2] = rcdLim(f); $('#aLim').value = f.limit; $('#aLim2').value = f.limit2; } pomRecalc(it); }
+    else if (id === 'aWart' || id === 'aLim' || id === 'aLim2') { f[{ aWart: 'wart', aLim: 'limit', aLim2: 'limit2' }[id]] = v; pomRecalc(it); }
+    else return;
+    altSave(it);
+  });
+  $('#shAlt').addEventListener('change', e => {
+    const it = editItem; if (!it || !isAlt()) return; const f = itF(it), id = e.target.id, v = e.target.value;
+    if (id === 'aEl') { f.element = v; setAltTitle(it); }
+    else if (id === 'aJm') f.jm = v;
+    else if (id === 'aRcd') { f.rcdTyp = v; [f.limit, f.limit2] = rcdLim(f); $('#aLim').value = f.limit; $('#aLim2').value = f.limit2; pomRecalc(it); }
+    else if (id === 'aKier') { f.kier = v; $('#aLim2').hidden = v !== 'range'; pomRecalc(it); }
+    else if (id === 'aTyp') {
+      const t = PT(v); f.typ = v; f.jedn = t.j; f.kier = t.kier; f.limit = t.lim != null ? fnum(t.lim) : ''; f.limit2 = '';
+      if (t.zab && Number.isFinite(zsLimit(f.zab))) f.limit = fnum(zsLimit(f.zab));
+      if (t.idn) { f.idn = f.idn || '30'; [f.limit, f.limit2] = rcdLim(f); }
+      f.wynikR = false; renderAlt(it); pomRecalc(it);
+    } else return;
+    altSave(it, true);
+  });
+  $('#shAlt').addEventListener('click', async e => {
+    const it = editItem; if (!it || !isAlt()) return;
+    const b = e.target.closest('#aRes button');
+    if (b) { const m = mode(); const v = itF(it)[m.resKey] === b.dataset.r ? '' : b.dataset.r; await altRes(it, v, true); altSave(it, true); return; }
+    if (e.target.id === 'aElAdd') {
+      const v = await ask(isDoc() ? 'Część opracowania / element' : P.type === 'wizja' ? 'Element' : 'Rodzaj robót', { value: itF(it).element || '' }); if (!v) return;
+      itF(it).element = v; renderAlt(it); setAltTitle(it); altSave(it, true);
+    }
+  });
+}
+
 // nowa pozycja w trybie dodatkowym – podpowiedzi z poprzedniej
-function altDefaults(last) {
+function altDefaults(last, planId) {
   const f = {}, l = (last && last.f) || {};
   if (P.type === 'pomiary' && l.typ) Object.assign(f, { typ: l.typ, jedn: l.jedn, kier: l.kier, limit: l.limit, limit2: l.limit2, zab: l.zab, idn: l.idn, rcdTyp: l.rcdTyp });
   if (P.type === 'zanikajace' && l.element) f.element = l.element;
   if (P.type === 'wizja') { f.ilosc = '1'; f.jm = 'szt.'; }
+  if (isDoc()) {
+    f.klasyf = l.klasyf || DOC_RES[0][0];
+    if (l.element) f.element = l.element;
+    const pl = planId ? PLANS.find(p => p.id === planId) : null;
+    if (pl) f.ref = pl.name;
+  }
   return f;
 }

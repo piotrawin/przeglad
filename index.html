@@ -2,81 +2,183 @@
 <html lang="pl">
 <head>
 <meta charset="utf-8">
-<title>Przegląd instalacji</title>
+<title>Przegląd instalacji V6</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Przegląd">
-<meta name="theme-color" content="#1F3864">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Przegląd V6">
+<meta name="theme-color" content="#FFFFFF" id="metaTheme">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="stylesheet" href="styles.css">
 </head>
-<body>
+<body class="on-home" data-layout-eff="a">
 <header>
-  <button id="bBack" hidden aria-label="Wstecz">‹ Wstecz</button>
+  <button id="bBack" hidden aria-label="Wstecz"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg><span>Wstecz</span></button>
   <h1 id="title">Przegląd instalacji</h1>
+  <span id="vBadge" class="vbadge">V6</span>
   <button id="bMenu" hidden>Rzuty ▾</button>
+  <button id="bHdrExport" class="pri-hdr" hidden aria-label="Eksport"><svg viewBox="0 0 24 24"><path d="M12 3v12m0-12l-4 4m4-4l4 4M4 15v4a2 2 0 002 2h12a2 2 0 002-2v-4"/></svg><span>Eksport</span></button>
+  <button id="bTheme" class="ic" aria-label="Przełącz motyw jasny / ciemny" title="Jasny / Ciemny"><svg id="icoTheme" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg></button>
+  <button id="bInfo" class="ic" aria-label="Informacje o wersji V6" title="O wersji V6"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4m0-4h.01"/></svg></button>
+  <button id="bGear" class="ic" aria-label="Ustawienia i wybór układu" title="Ustawienia i układ"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 11-4 0v-.09a1.65 1.65 0 00-1-1.51 1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 110-4h.09a1.65 1.65 0 001.51-1 1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 114 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 110 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg></button>
 </header>
-<main>
 
+<main>
+<!-- ==================== EKRAN GŁÓWNY ==================== -->
 <section class="view on" id="vHome"><div class="pad">
-  <div class="row" style="margin-bottom:12px">
-    <button class="pri grow" id="bNewProj">+ Nowy przegląd</button>
-    <button id="bNewOther" title="Inne rodzaje: roboty zanikające, pomiary, wizja lokalna">Inny…</button>
-    <button id="bImport">Importuj</button>
+  <div class="home-bar">
+    <span class="ver-strip">Wersja V6 · offline</span>
+    <button class="layout-pill" id="bLayQuick" title="Zmień układ interfejsu">Układ: Auto ▾</button>
   </div>
-  <div id="projList"></div>
-  <div class="card" style="margin-top:18px">
-    <b>Ustawienia</b>
-    <label for="sInst">Rodzaje instalacji (jeden w wierszu)</label>
-    <textarea id="sInst" style="min-height:160px"></textarea>
-    <div class="row" style="margin-top:8px"><button class="grow sm" id="bInstDef">Przywróć domyślne</button></div>
-    <label for="sPx">Zmniejszanie zdjęć – dłuższy bok [px]</label>
-    <input id="sPx" type="number" inputmode="numeric" min="800" max="4000" step="100">
-    <label for="sPin">Rozmiar pinezek na rzucie</label>
-    <select id="sPin"><option value="22">małe</option><option value="30">normalne</option><option value="40">duże</option></select>
-    <div class="row" style="margin-top:12px"><button id="bInsp" class="grow">Dane inspektora i logo (do PDF)</button></div>
-    <div class="row" style="margin-top:8px">
-      <button id="bBibl" class="grow">Biblioteka opisów (<span id="biblCnt">0</span>)</button>
-      <button id="bSaveSet" class="pri">Zapisz</button>
+
+  <!-- Standardowe przyciski akcji (Układ B / Split-View) -->
+  <div id="homeActsStd">
+    <div class="row" style="margin-bottom:8px">
+      <button class="pri grow" id="bNewProj"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Nowy przegląd</button>
+      <button class="doc-pri grow" id="bNewDoc"><svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6M9 15l2 2 4-4"/></svg>Weryfikacja PDF</button>
     </div>
-    <p class="muted small" id="storeInfo"></p>
+    <div class="row">
+      <button class="grow soft" id="bNewOther"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Inny rodzaj…</button>
+      <button class="grow soft" id="bImport"><svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>Importuj paczkę</button>
+    </div>
   </div>
-  <p class="muted small">Dane (rzuty, zdjęcia, opisy) są zapisane tylko na tym urządzeniu. Po każdym przeglądzie zrób <b>Eksport paczki</b> – to jednocześnie kopia zapasowa.</p>
+
+  <!-- Pasek szybkiego startu trybów (Układ C: Szybki Teren) -->
+  <div class="mode-strip" id="modeStrip">
+    <button class="mode-tile mt-u" data-quick="usterki"><svg viewBox="0 0 24 24"><path d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg>+ Usterki</button>
+    <button class="mode-tile mt-d" data-quick="dokumentacja"><svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6"/></svg>+ Projekt PDF</button>
+    <button class="mode-tile" data-quick="pomiary"><svg viewBox="0 0 24 24"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>+ Pomiary</button>
+    <button class="mode-tile" data-quick="zanikajace"><svg viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg>+ Zanikające</button>
+    <button class="mode-tile" data-quick="wizja"><svg viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>+ Wizja</button>
+    <button class="mode-tile" data-quick="import"><svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>Import ZIP</button>
+  </div>
+
+  <div id="projList" class="proj-grid"></div>
+  <p class="muted small" style="margin-top:16px">Dane są zapisane tylko na tym urządzeniu. Ustawienia, bibliotekę, przełącznik układu (A/B/C) oraz kopię zapasową całości znajdziesz pod ikoną <b>⚙️</b>.</p>
 </div></section>
 
+<!-- Układ A: pływający FAB + Tab Bar na ekranie głównym -->
+<div class="fab-wrap" id="homeFabWrap">
+  <div class="fab-menu" id="homeFabMenu" hidden>
+    <button data-quick="usterki"><svg viewBox="0 0 24 24"><path d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg>Nowy przegląd usterek</button>
+    <button data-quick="dokumentacja"><svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6"/></svg>Weryfikacja projektu PDF</button>
+    <button data-quick="pomiary"><svg viewBox="0 0 24 24"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>Mapa pomiarów</button>
+    <button data-quick="zanikajace"><svg viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg>Roboty zanikające</button>
+    <button data-quick="wizja"><svg viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>Wizja lokalna</button>
+  </div>
+  <button class="fab-btn" id="bHomeFab"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Nowy</button>
+</div>
+
+<nav class="tabbar" id="homeTabBar" aria-label="Nawigacja główna">
+  <button class="on" id="tabHome"><svg viewBox="0 0 24 24"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></svg>Projekty</button>
+  <button id="tabImport"><svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>Import</button>
+  <button id="tabBibl"><svg viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 016.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/></svg>Biblioteka</button>
+  <button id="tabSet"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 11-4 0v-.09a1.65 1.65 0 00-1-1.51 1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 110-4h.09a1.65 1.65 0 001.51-1 1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 114 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 110 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>Ustawienia</button>
+</nav>
+
+<!-- ==================== WIDOK RZUTU (A / B Split-View / C Teren) ==================== -->
 <section class="view" id="vPlan">
-  <div id="stage"><div id="board"><img id="planImg" alt=""><div id="pins"></div></div></div>
-  <div id="noPlan" hidden><div class="card" style="max-width:420px;text-align:center">
-    <b>Brak rzutów w tym przeglądzie</b>
-    <p class="muted">Dodaj rzut kondygnacji z PDF projektu (każda strona = osobny rzut) albo ze zdjęcia/obrazu.</p>
-    <button class="pri" id="bAddPlan2">Dodaj rzut (PDF lub obraz)</button>
-    <p class="muted small">Możesz też dodawać usterki bez rzutu – przycisk „+ Bez rzutu” na liście.</p>
-  </div></div>
-  <div class="addhint" id="addHint" hidden><span id="addHintT"></span><button id="addHintX">Anuluj</button></div>
-  <div class="zoom" id="zoomBox"><button id="zIn" aria-label="Powiększ">+</button><button id="zOut" aria-label="Pomniejsz">−</button><button id="zFit" aria-label="Dopasuj" style="font-size:13px">cały</button></div>
-  <div class="bar">
-    <button id="bAdd">+ Usterka</button>
-    <button id="bToList">Lista (<span id="cnt">0</span>)</button>
-    <button id="bExport" class="pri">Eksport</button>
+  <div class="plan-shell">
+    <!-- Lewy panel boczny dla Układu B (iPad Split-View Pro) -->
+    <aside class="split-side" id="splitSide">
+      <div class="split-head">
+        <div class="ver-tabs" style="margin:0">
+          <button id="spTabList" class="on">Lista (<span id="spCnt">0</span>)</button>
+          <button id="spTabPlans">Arkusze (<span id="spPlCnt">0</span>)</button>
+        </div>
+        <div class="row" style="gap:6px">
+          <button class="sm grow soft" id="spDane">Dane raportu</button>
+          <button class="sm grow soft" id="spAi">AI</button>
+          <button class="sm soft" id="spNoPlan" title="Dodaj bez rzutu">+ Ogólna</button>
+        </div>
+      </div>
+      <div class="split-body" id="splitBody"></div>
+    </aside>
+
+    <!-- Obszar rzutu -->
+    <div class="plan-canvas">
+      <div id="stage"><div id="board"><img id="planImg" alt=""><svg id="annSvg" viewBox="0 0 1000 1000" preserveAspectRatio="none"></svg><div id="pins"></div></div></div>
+      <div id="noPlan" hidden><div class="card" style="max-width:420px;text-align:center">
+        <b id="noPlanT">Brak rzutów w tym przeglądzie</b>
+        <p class="muted" id="noPlanM">Dodaj rzut kondygnacji z PDF projektu (każda strona = osobny rzut) albo ze zdjęcia/obrazu.</p>
+        <button class="pri" id="bAddPlan2"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Dodaj rzut (PDF lub obraz)</button>
+        <p class="muted small" id="noPlanS">Możesz też dodawać usterki bez rzutu – przycisk „+ Bez rzutu” na liście.</p>
+      </div></div>
+      <div class="revbar" id="revBar" hidden><button id="bRevNew" class="on">Nowa rewizja</button><button id="bRevOld">Stara rewizja</button></div>
+      <div class="addhint" id="addHint" hidden>
+        <span id="addHintT"></span>
+        <span id="addTools" class="addtools" hidden>
+          <button data-dt="pin">Pinezka</button>
+          <button data-dt="rect">Prostokąt</button>
+          <button data-dt="cloud" class="on">Chmurka</button>
+        </span>
+        <button id="addHintX">Anuluj</button>
+      </div>
+      <div class="zoom" id="zoomBox">
+        <button id="zIn" aria-label="Powiększ">+</button>
+        <button id="zOut" aria-label="Pomniejsz">−</button>
+        <button id="zFit" aria-label="Dopasuj" style="font-size:12px;font-weight:700">cały</button>
+      </div>
+
+      <!-- Układ A: pływający przycisk + i wysuwana szuflada Apple Maps -->
+      <button class="plan-fab" id="bPlanFab" aria-label="Dodaj pozycję">+</button>
+      <div class="a-drawer" id="aDrawer">
+        <div class="a-handle" id="aHandle" title="Rozwiń / zwiń listę"></div>
+        <div class="a-drawer-top">
+          <div class="a-sheet-nav">
+            <button id="aPrevPlan" aria-label="Poprzedni rzut">‹</button>
+            <span id="aPlanName">Rzut</span>
+            <button id="aNextPlan" aria-label="Następny rzut">›</button>
+          </div>
+          <button class="sm soft" id="aToggleList">Lista (<span id="aCnt">0</span>) ▴</button>
+          <button class="sm soft" id="aFullList" title="Pełna lista i filtry">Filtry</button>
+        </div>
+        <div class="a-drawer-list" id="aDrawerList"></div>
+      </div>
+
+      <!-- Układ B: pływający dolny pasek narzędzi CAD (Freeform) -->
+      <div class="cad-dock" id="cadDock">
+        <button id="cadView" class="on"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></svg>Przegląd</button>
+        <button id="cadPin"><svg viewBox="0 0 24 24"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/></svg><span id="cadPinTxt">Pinezka</span></button>
+        <button id="cadCloud" hidden><svg viewBox="0 0 24 24"><path d="M18 10h-1.26A8 8 0 109 20h9a5 5 0 000-10z"/></svg>Chmurka</button>
+        <button id="cadRect" hidden><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/></svg>Prostokąt</button>
+        <button id="cadGen" hidden>+ Ogólna</button>
+        <button id="cadBtnList"><svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>Lista (<span id="cadCnt">0</span>)</button>
+      </div>
+
+      <!-- Układ C: pasek zakładek arkuszy nad dolnym paskiem -->
+      <div class="sheet-tabs" id="sheetTabs"></div>
+
+      <!-- Dolny pasek (Układ C / klasyczny) -->
+      <div class="bar">
+        <button id="bPlanTools" class="soft"><svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6"/></svg>Arkusze</button>
+        <button id="bAdd"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span id="bAddTxt">Usterka</span></button>
+        <button id="bAddGen" hidden>+ Ogólna</button>
+        <button id="bToList" class="soft"><svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>Lista (<span id="cnt">0</span>)</button>
+      </div>
+    </div>
   </div>
 </section>
 
+<!-- ==================== WIDOK LISTY ==================== -->
 <section class="view" id="vList"><div class="pad">
-  <div class="row" style="margin-bottom:12px">
-    <button class="grow" id="bNoPlanItem">+ Bez rzutu</button>
-    <button class="grow" id="bPlans">Rzuty…</button>
-    <button class="pri grow" id="bExport2">Eksport</button>
+  <div class="row" style="margin-bottom:10px">
+    <button class="pri grow" id="bNoPlanItem"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span id="bNoPlanTxt">Bez rzutu</span></button>
+    <button class="grow soft" id="bPlans">Rzuty…</button>
+    <button class="grow soft" id="bDane">Dane raportu</button>
+    <button class="grow soft" id="bAi">AI…</button>
   </div>
-  <div class="row" style="margin-bottom:12px">
-    <button class="grow sm" id="bDane">Dane raportu…</button>
-    <button class="grow sm" id="bAi">Opisy z AI…</button>
+  <div class="row" style="margin-bottom:8px;flex-wrap:nowrap">
+    <input id="fQ" type="search" class="grow" placeholder="Szukaj w opisach, instalacjach, notatkach…">
+    <button class="sm soft" id="bMoreFilt" style="flex:none">Filtry ▾</button>
   </div>
-  <div class="filters">
-    <input id="fQ" type="search" placeholder="Szukaj w opisach…">
+  <!-- Szybkie chipy filtrów -->
+  <div class="chipbar" id="listChips"></div>
+  <!-- Zaawansowane filtry (zwijane domyślnie – nie zasłaniają listy!) -->
+  <div class="filters" id="advFilters" hidden>
     <select id="fPlanSel"></select>
     <select id="fKat"><option value="">Wszystkie kategorie</option><option>Krytyczna</option><option>Istotna</option><option>Drobna</option><option value="-">Bez kategorii</option></select>
     <select id="fInst"></select>
@@ -84,74 +186,160 @@
     <select id="fRes" hidden></select>
     <select id="fBrak"><option value="">Bez filtra braków</option><option value="foto">Bez zdjęcia</option><option value="opis">Bez opisu</option><option value="rzut">Bez pinezki</option></select>
   </div>
-  <div class="row" style="margin-bottom:8px"><span class="muted small grow" id="fInfo"></span><button class="sm" id="bRenum">Przenumeruj 1…n</button></div>
+  <div class="row" style="margin-bottom:8px"><span class="muted small grow" id="fInfo"></span><button class="sm soft" id="bRenum">Przenumeruj 1…n</button></div>
   <div id="itemList"></div>
 </div>
-  <div class="bar"><button id="bBackPlan">‹ Rzut</button><button id="bExport3" class="pri">Eksport</button></div>
+  <div class="bar">
+    <button id="bBackPlan"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg><span id="bBackPlanTxt">Rzut</span></button>
+    <button id="bExport3" class="pri"><svg viewBox="0 0 24 24"><path d="M12 3v12m0-12l-4 4m4-4l4 4M4 15v4a2 2 0 002 2h12a2 2 0 002-2v-4"/></svg>Eksport</button>
+  </div>
 </section>
 
+<!-- ==================== WIDOK USTAWIEŃ (pod ikoną ⚙️) ==================== -->
+<section class="view" id="vSet"><div class="pad" style="max-width:680px">
+  <div class="card">
+    <b>Układ interfejsu (zapamiętywany osobno na każdym urządzeniu)</b>
+    <p class="muted small" style="margin:4px 0 8px">Przetestuj na żywo na iPhonie i iPadzie — układ przełącza się od razu bez utraty danych.</p>
+    <div class="lay-grid" id="layPicker">
+      <button class="lay-opt" data-lay="auto"><b>Auto (zalecany)</b><span>iPad poziomo → Split-View (B)<br>iPhone → Kciuk (A)</span></button>
+      <button class="lay-opt" data-lay="a"><b>Układ A · Kciuk</b><span>Apple Maps: dolny Tab Bar, FAB +, wysuwana szuflada</span></button>
+      <button class="lay-opt" data-lay="b"><b>Układ B · Split-View</b><span>iPad: rzut + panel boczny i karta obok siebie + pasek CAD</span></button>
+      <button class="lay-opt" data-lay="c"><b>Układ C · Szybki Teren</b><span>Pasek trybów, zakładki arkuszy u dołu i centralny + Dodaj</span></button>
+    </div>
+    <label>Motyw kolorystyczny</label>
+    <div class="seg" id="themePicker">
+      <button data-th="light">☀️ Jasny (Swiss Pro)</button>
+      <button data-th="dark">🌙 Ciemny (Dark CAD)</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <b>Inspektor, biblioteka i Redaktor AI</b>
+    <div class="row" style="margin-top:10px"><button id="bInsp" class="grow soft">Dane inspektora i logo (do PDF)</button></div>
+    <div class="row" style="margin-top:8px"><button id="bAiSet" class="grow soft">Redaktor AI – klucz API (opcjonalny)</button></div>
+    <div class="row" style="margin-top:8px"><button id="bBibl" class="grow soft">Biblioteka opisów (<span id="biblCnt">0</span>)</button></div>
+  </div>
+
+  <div class="card">
+    <b>Kopia zapasowa całej aplikacji</b>
+    <p class="muted small" style="margin:4px 0 10px">Wszystkie projekty, rzuty, zdjęcia, biblioteka, dane inspektora i logo w jednym pliku ZIP (bez kluczy API).</p>
+    <div class="row">
+      <button id="bBackupAll" class="grow pri sm">Kopia zapasowa całości (ZIP)</button>
+      <button id="bRestoreAll" class="grow soft sm">Przywróć kopię całości</button>
+    </div>
+    <p class="muted small" id="storeInfo" style="margin-bottom:0"></p>
+  </div>
+
+  <div class="card">
+    <b>Zdjęcia, pinezki i lista instalacji</b>
+    <label for="sPx">Zmniejszanie zdjęć – dłuższy bok [px]</label>
+    <input id="sPx" type="number" inputmode="numeric" min="800" max="4000" step="100">
+    <label for="sPin">Rozmiar pinezek na rzucie</label>
+    <select id="sPin"><option value="22">małe</option><option value="30">normalne</option><option value="40">duże</option></select>
+    <label for="sInst">Rodzaje instalacji (jeden w wierszu)</label>
+    <textarea id="sInst" style="min-height:140px"></textarea>
+    <div class="row" style="margin-top:10px">
+      <button class="grow sm soft" id="bInstDef">Przywróć domyślne</button>
+      <button id="bSaveSet" class="pri grow">Zapisz parametry</button>
+    </div>
+  </div>
+</div></section>
+
+<!-- ==================== ARKUSZ EDYCJI POZYCJI ==================== -->
 <div class="sheet" id="sheet"><div class="in">
-  <div class="sh"><h3 id="shTitle">Usterka</h3><button class="pri" id="shDone">Gotowe</button></div>
+  <div class="sh-grab"></div>
+  <div class="sh"><h3 id="shTitle">Usterka</h3><button class="pri sm" id="shDone">Gotowe</button></div>
+
+  <!-- Zakładki w trybie weryfikacji (PO | PRZED) – zero przewijania! -->
+  <div class="ver-tabs" id="shVerTabs" hidden>
+    <button id="vtPo" class="on">Weryfikacja PO</button>
+    <button id="vtPrzed">Usterka PRZED</button>
+  </div>
+
   <div id="shVer" hidden>
-    <label>Status po weryfikacji</label>
+    <label style="margin-top:4px">Status po weryfikacji</label>
     <div class="seg" id="shStat"><button class="s1" data-s="Otwarta">Otwarta</button><button class="s2" data-s="Częściowo">Częściowo</button><button class="s3" data-s="Usunięta">Usunięta ✓</button></div>
-    <p class="muted small" id="shStatDate"></p>
-    <label>Zdjęcie PO naprawie</label>
+    <p class="muted small" id="shStatDate" style="margin:6px 0 8px"></p>
+    <label id="shPoLab" style="margin-top:6px">Zdjęcie PO naprawie</label>
     <div class="row" style="align-items:stretch">
       <div class="photo small" id="shPrzed" title="PRZED"></div><div class="photo small" id="shPo">brak zdjęcia PO</div>
     </div>
     <div class="row" style="margin-top:8px">
-      <span class="filebtn"><button class="pri">Zdjęcie PO</button><input type="file" id="fPoCam" accept="image/*" capture="environment"></span>
-      <span class="filebtn"><button>Z galerii</button><input type="file" id="fPoGal" accept="image/*"></span>
+      <button class="pri grow sm" id="shCropPo" hidden>Wytnij PO z aktualnego arkusza</button>
+      <span class="filebtn" id="shPoCamWrap"><button class="pri sm">Zdjęcie PO</button><input type="file" id="fPoCam" accept="image/*" capture="environment"></span>
+      <span class="filebtn"><button class="sm soft">Z galerii</button><input type="file" id="fPoGal" accept="image/*"></span>
       <button class="sm dang" id="shDelPo" hidden>Usuń</button>
     </div>
-    <label for="shNote">Notatka z weryfikacji</label>
-    <textarea id="shNote" style="min-height:70px" placeholder="np. dławnice uzupełnione, brak jeszcze opisu obwodów"></textarea>
+    <label for="shNote" id="shNoteL">Notatka z weryfikacji</label>
+    <textarea id="shNote" style="min-height:72px" placeholder="np. dławnice uzupełnione, brak jeszcze opisu obwodów"></textarea>
   </div>
-  <details id="shMainWrap" open><summary id="shMainSum">Usterka z przeglądu (PRZED) – pokaż / edytuj</summary>
-  <div class="photo" id="shPhoto">brak zdjęcia</div>
-  <div class="row" style="margin-top:8px">
-    <span class="filebtn"><button class="pri">Zrób zdjęcie</button><input type="file" id="fCam" accept="image/*" capture="environment"></span>
-    <span class="filebtn"><button>Z galerii</button><input type="file" id="fGal" accept="image/*"></span>
+
+  <div id="shMainPane">
+    <!-- Kompaktowy wiersz foto + przyciski obok -->
+    <div class="media-row" id="shMediaRow">
+      <div class="photo" id="shPhoto">brak zdjęcia</div>
+      <div class="media-acts">
+        <span class="filebtn"><button class="pri"><svg viewBox="0 0 24 24"><path d="M23 19a2 2 0 01-2 2H3a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h6l2 3h4a2 2 0 012 2z"/><circle cx="12" cy="13" r="4"/></svg>Aparat</button><input type="file" id="fCam" accept="image/*" capture="environment"></span>
+        <span class="filebtn"><button class="soft"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>Galeria</button><input type="file" id="fGal" accept="image/*"></span>
+        <button class="soft" id="shDraw" hidden><svg viewBox="0 0 24 24"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/></svg>Zaznacz</button>
+      </div>
+    </div>
+    <div class="row" style="margin-top:6px" id="shPhotoTools" hidden>
+      <button class="grow sm soft" id="shUndoDraw" hidden>Usuń oznaczenia</button>
+      <button class="sm dang" id="shDelPhoto">Usuń zdjęcie</button>
+    </div>
+    <div class="row ctx" id="shCtx">
+      <div class="photo tiny" id="shPhoto2" title="Zdjęcie kontekstowe"></div>
+      <span class="muted small grow" id="shCtxT">Zdjęcie kontekstowe – opcjonalne</span>
+      <span class="filebtn" style="flex:none"><button class="sm soft">+ kontekst</button><input type="file" id="fCtx" accept="image/*"></span>
+      <button class="sm dang" id="shDelCtx" hidden>Usuń</button>
+    </div>
+
+    <div id="shAlt"></div>
+
+    <div id="shKatBox">
+      <label>Kategoria</label>
+      <div class="seg" id="shKat"><button class="k1" data-k="Krytyczna">Krytyczna</button><button class="k2" data-k="Istotna">Istotna</button><button class="k3" data-k="Drobna">Drobna</button></div>
+    </div>
+
+    <div id="shInstBox">
+      <label for="shInst">Rodzaj instalacji</label>
+      <div class="recent-inst" id="shRecentInst"></div>
+      <select id="shInst"></select>
+    </div>
+
+    <label for="shOpis" id="shOpisL">Opis usterki</label>
+    <textarea id="shOpis" placeholder="Opisz usterkę… (na iPhonie/iPadzie dyktuj przez mikrofon na klawiaturze)"></textarea>
+    <div id="shLibBox"><div class="row" style="margin-top:8px"><button class="grow sm soft" id="shLibOpen">Z biblioteki…</button><button class="grow sm soft" id="shLibSave">Zapisz w bibliotece</button></div></div>
+    <div id="shLib" hidden><input id="shLibQ" placeholder="Szukaj w bibliotece…" style="margin-top:8px"><div class="lib" id="shLibList"></div></div>
+
+    <div class="row" style="margin-top:8px" id="shDocShapeTools" hidden>
+      <button class="grow sm soft" id="shAddShape">+ Kolejna chmurka / prostokąt</button>
+      <button class="sm soft" id="shRecrop">Odśwież wycinek</button>
+      <button class="sm dang" id="shDelShape" hidden>Cofnij kształt</button>
+    </div>
+
+    <label>Położenie</label>
+    <div class="muted small" id="shWhere"></div>
+    <div class="row" style="margin-top:8px"><button class="grow sm soft" id="shShow">Pokaż na rzucie</button><button class="grow sm soft" id="shMove">Przesuń / postaw pinezkę</button></div>
   </div>
-  <div class="row" style="margin-top:8px" id="shPhotoTools" hidden>
-    <button class="grow sm" id="shDraw">Zaznacz na zdjęciu</button>
-    <button class="grow sm" id="shUndoDraw" hidden>Usuń oznaczenia</button>
-    <button class="sm dang" id="shDelPhoto">Usuń zdjęcie</button>
-  </div>
-  <div class="row ctx" id="shCtx">
-    <div class="photo tiny" id="shPhoto2" title="Zdjęcie kontekstowe"></div>
-    <span class="muted small grow" id="shCtxT">Zdjęcie kontekstowe (szerszy kadr) – opcjonalne</span>
-    <span class="filebtn" style="flex:none"><button class="sm">+ kontekst</button><input type="file" id="fCtx" accept="image/*"></span>
-    <button class="sm dang" id="shDelCtx" hidden>Usuń</button>
-  </div>
-  <div id="shAlt"></div>
-  <div id="shKatBox"><label>Kategoria</label>
-  <div class="seg" id="shKat"><button class="k1" data-k="Krytyczna">Krytyczna</button><button class="k2" data-k="Istotna">Istotna</button><button class="k3" data-k="Drobna">Drobna</button></div></div>
-  <div id="shInstBox"><label for="shInst">Rodzaj instalacji</label>
-  <select id="shInst"></select></div>
-  <label for="shOpis" id="shOpisL">Opis usterki</label>
-  <textarea id="shOpis" placeholder="Opisz usterkę… (na iPhonie możesz dyktować – mikrofon na klawiaturze)"></textarea>
-  <div id="shLibBox"><div class="row" style="margin-top:8px"><button class="grow" id="shLibOpen">Z biblioteki…</button><button class="grow" id="shLibSave">Zapisz w bibliotece</button></div></div>
-  <div id="shLib" hidden><input id="shLibQ" placeholder="Szukaj w bibliotece…" style="margin-top:8px"><div class="lib" id="shLibList"></div></div>
-  <label>Położenie</label>
-  <div class="muted" id="shWhere"></div>
-  <div class="row" style="margin-top:8px"><button class="grow" id="shShow">Pokaż na rzucie</button><button class="grow" id="shMove">Przesuń / postaw pinezkę</button></div>
-  </details>
-  <div class="row" style="margin-top:26px"><button class="dang grow" id="shDel">Usuń</button></div>
+
+  <div class="row" style="margin-top:22px"><button class="dang grow sm" id="shDel">Usuń pozycję</button></div>
 </div></div>
 
 <div class="dlg" id="dlg"><div class="in" id="dlgIn"></div></div>
-<div class="dlg" id="ask"><div class="in"><h3 id="askT"></h3><p class="muted" id="askM"></p><input id="askI"><div class="row" style="margin-top:14px"><button class="grow" id="askNo">Anuluj</button><button class="pri grow" id="askYes">OK</button></div></div></div>
+<div class="dlg" id="ask"><div class="in"><h3 id="askT"></h3><p class="muted" id="askM"></p><input id="askI"><div class="row" style="margin-top:14px"><button class="grow soft" id="askNo">Anuluj</button><button class="pri grow" id="askYes">OK</button></div></div></div>
 
-<div class="full" id="viewer"><div class="top"><button id="vwFit">Dopasuj</button><button id="vw100">100% (detale)</button><span class="grow"></span><button id="vwX">Zamknij</button></div><div class="area" id="vwArea"><img id="vwImg" alt=""></div></div>
+<div class="full" id="viewer"><div class="top"><button id="vwFit">Dopasuj</button><button id="vw100">100% (detale)</button><span class="grow"></span><button id="vwX">Zamknij</button></div><div class="area vw-pan" id="vwArea"><img id="vwImg" alt=""></div></div>
 <div class="full" id="draw"><div class="top">
   <button data-t="arrow" class="on">Strzałka</button><button data-t="circle">Okrąg</button><button data-t="free">Odręcznie</button>
-  <button id="drUndo">Cofnij</button><span class="grow"></span><button id="drX">Anuluj</button><button id="drOk" style="background:#2e7d32">Zapisz</button>
+  <button id="drUndo">Cofnij</button><span class="grow"></span><button id="drX">Anuluj</button><button id="drOk" style="background:#15803D;border-color:#15803D">Zapisz</button>
 </div><div class="area"><canvas id="drawCv"></canvas></div></div>
 
-<input type="file" id="fPlan" accept="application/pdf,image/*" hidden>
+<input type="file" id="fPlan" accept="application/pdf,image/*" multiple hidden>
+<input type="file" id="fPlanRepl" accept="application/pdf,image/*" hidden>
 <input type="file" id="fZip" accept=".zip,application/zip" hidden>
+<input type="file" id="fBackup" accept=".zip,application/zip" hidden>
 <input type="file" id="fImg1" accept="image/*" hidden>
 <input type="file" id="fLib" accept=".tsv,.txt,text/plain,text/tab-separated-values" multiple hidden>
 </main>
@@ -159,8 +347,11 @@
 
 <script src="vendor/jszip.min.js"></script>
 <script src="vendor/pdf.min.js"></script>
+<script src="utils.js"></script>
+<script src="db.js"></script>
 <script src="app.js"></script>
 <script src="tryby.js"></script>
+<script src="dok.js"></script>
 <script src="raport.js"></script>
 <script src="html.js"></script>
 </body>

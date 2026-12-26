@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<title>Testy automatyczne – Przegląd instalacji V6</title>
+<style>
+  body{font-family:system-ui,Segoe UI,Arial,sans-serif;max-width:860px;margin:24px auto;padding:0 16px;background:#f4f5f7;color:#1a1d24}
+  h1{color:#1F3864;margin-bottom:6px}
+  .sum{padding:12px 16px;border-radius:10px;font-weight:700;margin:12px 0 18px;color:#fff}
+  .ok{background:#2E7D32}.bad{background:#C00000}
+  ul{list-style:none;padding:0;margin:0}
+  li{background:#fff;border:1px solid #dfe2e7;border-radius:8px;padding:8px 12px;margin-bottom:6px;font-size:14px}
+  li.pass{border-left:5px solid #2E7D32}
+  li.fail{border-left:5px solid #C00000;background:#fff5f5}
+  code{background:#eef1f6;padding:1px 5px;border-radius:4px}
+</style>
+</head>
+<body>
+<h1>Testy jednostkowe – Przegląd instalacji V6</h1>
+<div id="sum" class="sum">Uruchamianie…</div>
+<ul id="out"></ul>
+
+<script src="utils.js"></script>
+<script>
+// minimalne atrapy stanu dla testowania czystych funkcji z tryby.js / raport.js / html.js bez pełnego DOM aplikacji
+let P = { type: 'pomiary', dane: {} }, PLANS = [], ITEMS = [], SET = { inst: [], bibl: [] }, editItem = null;
+const isVer = () => false, statOf = () => '';
+</script>
+<script src="tryby.js"></script>
+<script src="raport.js"></script>
+<script src="html.js"></script>
+<script>
+(function () {
+  'use strict';
+  const results = [];
+  function test(name, fn) {
+    try { fn(); results.push({ name, ok: true }); }
+    catch (e) { results.push({ name, ok: false, err: e.message || String(e) }); }
+  }
+  function eq(a, b, msg = '') {
+    const sa = JSON.stringify(a), sb = JSON.stringify(b);
+    if (sa !== sb) throw new Error((msg ? msg + ': ' : '') + 'oczekiwano ' + sb + ', otrzymano ' + sa);
+  }
+  function ok(cond, msg = 'warunek niespełniony') { if (!cond) throw new Error(msg); }
+
+  // 1. Kalkulator Zs (PN-HD 60364-6)
+  test('zsLimit: B16 przy U0=230V i k=2/3', () => eq(zsLimit('B16', {}), 1.92));
+  test('zsLimit: C20 przy U0=230V i k=2/3', () => eq(zsLimit('C20', {}), 0.77));
+  test('zsLimit: D10 przy U0=230V i k=0,8', () => eq(zsLimit('D10', { dZsK: '0,8' }), 0.92));
+  test('zsLimit: B16 przy U0=230V i k=1', () => eq(zsLimit('B16', { dZsK: '1' }), 2.88));
+  test('zsLimit: nieznany bezpiecznik gG zwraca NaN', () => ok(Number.isNaN(zsLimit('gG 25A', {}))));
+
+  // 2. Kalkulator RCD (PN-EN 61008-1 / 62423)
+  test('rcdLim: 30 mA typ AC (0.5 – 1.0)', () => eq(rcdLim({ idn: '30', rcdTyp: 'AC' }), ['15', '30']));
+  test('rcdLim: 30 mA typ A (0.35 – 1.4)', () => eq(rcdLim({ idn: '30', rcdTyp: 'A' }), ['10,5', '42']));
+  test('rcdLim: 300 mA typ B (0.5 – 2.0)', () => eq(rcdLim({ idn: '300', rcdTyp: 'B' }), ['150', '600']));
+
+  // 3. Ocena pomiarów (max / min / range + polskie przecinki)
+  test('pomEval: Zs pozytywny (1,45 <= 1,92)', () => eq(pomEval({ wart: '1,45', limit: '1,92', kier: 'max' }), 'Pozytywny'));
+  test('pomEval: Zs negatywny (2,10 <= 1,92)', () => eq(pomEval({ wart: '2,10', limit: '1,92', kier: 'max' }), 'Negatywny'));
+  test('pomEval: Riso pozytywny (150 >= 1)', () => eq(pomEval({ wart: '150', limit: '1', kier: 'min' }), 'Pozytywny'));
+  test('pomEval: RCD range w zakresie (22 w 15..30)', () => eq(pomEval({ wart: '22', limit: '15', limit2: '30', kier: 'range' }), 'Pozytywny'));
+  test('pomEval: RCD range poniżej (12 w 15..30)', () => eq(pomEval({ wart: '12', limit: '15', limit2: '30', kier: 'range' }), 'Negatywny'));
+
+  // 4. Zakresy stron PDF
+  test('parsePageRanges: 1-3, 5, 10-8', () => eq(parsePageRanges('1-3, 5, 10-8'), [1, 2, 3, 5, 8, 9, 10]));
+
+  // 5. TSV round-trip (tabulatory, nowe linie, backslashe)
+  test('TSV round-trip z \\n, \\t i \\', () => {
+    const rows = [['haslo', 'opis'], ['RG-1', 'Brak opisu\nlinia 2\tz tabem i \\ ukośnikiem']];
+    eq(parseTsv(tsvFile(rows)), rows);
+  });
+
+  // 6. Lokalne formatowanie daty (bez przesunięcia UTC o północy)
+  test('fmtPlDate używa lokalnej daty (00:15 lokalnie)', () => {
+    const d = new Date(2026, 6, 15, 0, 15, 0); // 15.07.2026 00:15 czasu lokalnego
+    eq(fmtPlDate(d.getTime()), '15.07.2026');
+  });
+
+  // 7. Odporność tekstu PDF na emoji i nietypowe glify
+  test('sanitizePdfText usuwa emoji i mapuje symbole', () => {
+    const latin = new Set([... 'ABCDEFGHIJKLMNOPQRSTUWXYZabcdefghijklmnopqrstuwxyz0123456789 []!OKX-><~.'].map(c => c.codePointAt(0)));
+    const out = sanitizePdfText('Uwaga ⚠️🔌 sprawdzono ✓ -> ok 👍', latin);
+    ok(!out.includes('🔌') && !out.includes('👍'), 'emoji powinny zostać usunięte');
+    ok(out.includes('[!]') && out.includes('OK'), 'symbole powinny zostać zmapowane');
+  });
+
+  // 8. Parser odpowiedzi AI (w tym pauza em-dash i markdown bold)
+  test('parseAiResponse: standard, bold, em-dash, slash-multiline', () => {
+    const mock = [{ nr: 1, opis: 'stary 1' }, { nr: 2, opis: 'stary 2' }, { nr: 3, opis: 'stary 3' }];
+    const raw = '#1: Poprawiony opis 1.\n**#2.** Poprawiony 2 / druga linia\n3 — Poprawiony z em-dash';
+    const res = parseAiResponse(raw, mock);
+    eq(res.length, 3);
+    eq(res[0].nv, 'Poprawiony opis 1.');
+    eq(res[1].nv, 'Poprawiony 2\ndruga linia');
+    eq(res[2].nv, 'Poprawiony z em-dash');
+  });
+
+  // 9. Geometria chmurki rewizyjnej
+  test('cloudSvgPath generuje poprawną ścieżkę zamkniętą M ... Q ... Z', () => {
+    const d = cloudSvgPath(10, 20, 110, 80, 20);
+    ok(d.startsWith('M 10.0 20.0') && d.includes(' Q ') && d.endsWith(' Z'));
+  });
+
+  // 10. Szablon HTML weryfikacji: zdjęcie PO widoczne także bez zdjęcia PRZED
+  test('htmlTemplate zawiera obsługę samego zdjęcia PO bez PRZED', () => {
+    const html = htmlTemplate({
+      typ: 'weryfikacja', doc: false, ver: true, doneStat: 'Usunięta', openStat: 'Otwarta',
+      title: 'Test', obiekt: 'Obiekt', adres: '', nr: '1', rew: '01', data: '26.12.2026',
+      insp: '', upr: '', firma: '', werdykt: '', uwagiOg: '', item: 'Usterka', items: 'usterek',
+      resL: 'Status', legend: [['Usunięta', '#2E7D32', '#fff']], plans: [], list: [], gen: '26.12.2026'
+    });
+    ok(html.includes('else if(it.po){'), 'brak gałęzi dla samego zdjęcia PO');
+    ok(html.includes('Przegląd V6'), 'brak podpisu wersji V6 w stopce HTML');
+  });
+
+  const passed = results.filter(r => r.ok).length;
+  const sum = document.getElementById('sum');
+  sum.className = 'sum ' + (passed === results.length ? 'ok' : 'bad');
+  sum.textContent = `Wynik: ${passed} / ${results.length} testów zaliczonych`;
+  document.getElementById('out').innerHTML = results.map(r =>
+    `<li class="${r.ok ? 'pass' : 'fail'}"><b>${r.ok ? 'PASS' : 'FAIL'}</b> · ${esc(r.name)}${r.err ? '<br><code>' + esc(r.err) + '</code>' : ''}</li>`
+  ).join('');
+})();
+</script>
+</body>
+</html>
