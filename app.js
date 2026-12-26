@@ -201,7 +201,7 @@ async function quickStart(kind) {
     return;
   }
   if (ALT_OTHER.includes(kind)) {
-    const name = await ask(MODES[kind].nazwa, { msg: 'Nazwa, np. obiekt i data:', value: { zanikajace: 'Roboty zanikające', pomiary: 'Pomiary', wizja: 'Wizja lokalna' }[kind] + ' ' + today() });
+    const name = await ask(MODES[kind].nazwa, { msg: 'Nazwa, np. obiekt i data:', value: { odbior: 'Odbiór końcowy', zanikajace: 'Roboty zanikające', pomiary: 'Pomiary', wizja: 'Wizja lokalna' }[kind] + ' ' + today() });
     if (!name) return;
     const p = { id: uid(), name, type: kind, created: Date.now(), updated: Date.now(), lastExport: 0, dane: {} };
     await put('projects', p); await askPersist(); openProject(p.id);
@@ -226,6 +226,7 @@ const PROJ_STRIPE = {
   weryfikacja: '#7C3AED',
   dokumentacja: '#047857',
   dokumentacja_ver: '#7C3AED',
+  odbior: '#166534',
   pomiary: '#0284C7',
   zanikajace: '#15803D',
   wizja: '#D97706'
@@ -288,7 +289,7 @@ async function projMenu(pid) {
   dlg(`<h3>${esc(p.name)}</h3><div class="menu">
     <button data-a="ren">Zmień nazwę</button>
     <button data-a="copy">Nowy przegląd z tych rzutów<span class="muted small">bez ${esc(modeOf(p.type).items)} – kolejna wizyta na obiekcie</span></button>
-    ${n && !ALT_OTHER.includes(p.type) ? `<button data-a="ver">${isDoc(p.type) ? 'Weryfikuj nową rewizję projektu' : 'Weryfikuj poprawki'}<span class="muted small">${isDoc(p.type) ? 'sprawdź ' + n + ' uwag po rewizji, podmień arkusze PDF, dodaj nowe uwagi' : 'sprawdź usunięcie ' + n + ' usterek: statusy, zdjęcie PO, notatka'}</span></button>` : ''}
+    ${n && (p.type === 'odbior' || !ALT_OTHER.includes(p.type)) ? `<button data-a="ver">${isDoc(p.type) ? 'Weryfikuj nową rewizję projektu' : 'Weryfikuj poprawki'}<span class="muted small">${isDoc(p.type) ? 'sprawdź ' + n + ' uwag po rewizji, podmień arkusze PDF, dodaj nowe uwagi' : p.type === 'odbior' ? 'sprawdź usunięcie uwag po odbiorze końcowym (pozycje OK przechodzą jako zamknięte)' : 'sprawdź usunięcie ' + n + ' usterek: statusy, zdjęcie PO, notatka'}</span></button>` : ''}
     <button data-a="del" class="dang">Usuń przegląd</button></div>
     <div class="row" style="margin-top:12px"><button class="grow soft" id="dClose">Zamknij</button></div>`);
   $('#dClose').onclick = dlgClose;
@@ -330,11 +331,19 @@ async function makeVerification(srcId) {
       await put('plans', np); map[pl.id] = np.id; $('#pg').style.width = (k / tot * 100) + '%';
     }
     const defSt = verOpenStat(targetType);
+    const odbSrc = src.type === 'odbior';
     for (const it of its) {
       k++; $('#pgT').textContent = (docMode ? 'Uwaga ' : 'Usterka ') + num(it.nr, 0); $('#pg').style.width = (k / tot * 100) + '%';
+      const odbOk = odbSrc && it.f && it.f.wynik === 'Odebrano';
+      const instVal = odbSrc ? [it.f && it.f.element, it.inst].filter(Boolean).join(' – ') : it.inst;
       const n = Object.assign({}, it, { id: uid(), projectId: p.id, planId: it.planId ? map[it.planId] || null : null, exportUid: it.exportUid || it.id,
+        inst: instVal || '',
         f: it.f ? JSON.parse(JSON.stringify(it.f)) : undefined,
-        origin: 'baza', status: it.origin === 'nowa' || !it.status ? defSt : it.status, created: Date.now(), updated: Date.now() });
+        origin: 'baza',
+        status: odbOk ? 'Usunięta' : (it.origin === 'nowa' || !it.status ? defSt : it.status),
+        statusDate: odbOk ? (it.f.resData || Date.now()) : (it.statusDate || 0),
+        note: odbOk ? (it.note || 'Odebrano bez uwag podczas odbioru końcowego') : (it.note || ''),
+        created: Date.now(), updated: Date.now() });
       for (const f of ITEM_BLOBS) { n[f] = null; if (it[f]) { const b = await getBlob(it[f]); if (b) n[f] = await putBlob(b); } }
       await put('items', n);
     }
@@ -1457,6 +1466,7 @@ async function exportZip(szablon) {
     zip.file('biblioteka.tsv', tsvFile([['haslo', 'instalacja', 'kategoria', 'opis']].concat(SET.bibl.map(b => [b.skrot, b.inst, b.kat, b.opis]))));
     zip.file('instalacje.tsv', tsvFile([['instalacja']].concat(SET.inst.map(i => [i]))));
     const dane = Object.assign({}, inspDane(), P.dane || {});
+    if (!dane.dNazwa && P.type && P.type !== 'usterki') dane.dNazwa = mode().title;
     zip.file('dane.tsv', tsvFile([['klucz', 'wartosc']].concat(Object.entries(dane).filter(([k, v]) => /^d[A-Z]/.test(k) && String(v || '').trim()).map(([k, v]) => [k, v]))));
     const fo = await addPh(P.photoObj, 'obiekt', '.jpg');
     zip.file('przeglad.json', JSON.stringify({ format: 'przeglad-1', wersja: APP_VER, szablon: !!szablon, nazwa: P.name, dane, obiekt: fo, typ: szablon ? (isDoc() ? 'dokumentacja' : 'usterki') : (P.type || 'usterki'), rew: P.rew || 0, bazowa: P.baseName || '', utworzono: P.created, eksport: Date.now(),
@@ -1464,7 +1474,7 @@ async function exportZip(szablon) {
     $('#pgT').textContent = 'Pakowanie…';
     const blob = await zip.generateAsync({ type: 'blob', compression: 'STORE', mimeType: 'application/zip' }, m => { $('#pg').style.width = (80 + m.percent * 0.2) + '%'; });
     const hasDate = P.name.includes(today());
-    const name = (szablon ? 'Szablon_' + safeName(P.name) : (isDoc() ? 'Dokumentacja_' : 'Przeglad_') + safeName(P.name) + (hasDate ? '' : '_' + today())) + '.zip';
+    const name = (szablon ? 'Szablon_' + safeName(P.name) : (isDoc() ? 'Dokumentacja_' : isOdb() ? 'Odbior_koncowy_' : 'Przeglad_') + safeName(P.name) + (hasDate ? '' : '_' + today())) + '.zip';
     const warn = (noPhoto ? `<br>Pozycje bez zdjęcia/wycinka: ${noPhoto}.` : '') + (noOpis ? `<br>Pozycje bez opisu: ${noOpis}.` : '');
     const proj = P;
     if (szablon) await offerFile(blob, name, 'application/zip',
@@ -1497,7 +1507,7 @@ $('#fZip').onchange = async e => {
     const srcDoc = isDoc(srcTyp);
     let asVer = false, rew = isAnyVer(srcTyp) ? num(j.rew, 1) : 0;
     const base = String(j.bazowa || j.nazwa || 'Przegląd').replace(/\s*–\s*weryfikacja rew\. \d+$/, '');
-    if (!j.szablon && uw.length && !ALT_OTHER.includes(srcTyp)) {
+    if (!j.szablon && uw.length && (srcTyp === 'odbior' || !ALT_OTHER.includes(srcTyp))) {
       const how = await choose('Jak otworzyć paczkę?', '„' + String(j.nazwa || '') + '” – ' + uw.length + (srcDoc ? ' uwag, ' + rz.length + ' arkuszy.' : ' usterek, ' + rz.length + ' rzutów.') + (isAnyVer(srcTyp) ? ' To jest weryfikacja ' + rewTxt(rew) + '.' : ''),
         [['kopia', srcDoc ? 'Kopia weryfikacji projektu' : 'Kopia przeglądu', 'przeniesienie na komputer / inne urządzenie albo kopia zapasowa'],
          ['ver', isAnyVer(srcTyp) ? 'Kolejna weryfikacja (' + rewTxt(rew + 1) + ')' : (srcDoc ? 'Weryfikacja nowej rewizji projektu' : 'Weryfikacja poprawek'), srcDoc ? 'sprawdź wprowadzenie uwag w nowej rewizji PDF' : 'statusy, zdjęcia PO i notatki dla tych usterek']]);
@@ -1539,7 +1549,12 @@ $('#fZip').onchange = async e => {
       const ph = await ld(u.zdjecie), ph2 = await ld(u.zdjecie2), phPo = await ld(u.zdjecie_po);
       let origin, status = validStats.includes(u.status) ? u.status : '', sdate = num(u.statusData, 0);
       if (isAnyVer(ptype)) {
-        if (asVer) { origin = 'baza'; if (!status || u.pochodzenie === 'nowa') status = defOpen; }
+        if (asVer) {
+          origin = 'baza';
+          const odbOk = srcTyp === 'odbior' && u.pola && u.pola.wynik === 'Odebrano';
+          if (odbOk) status = 'Usunięta';
+          else if (!status || u.pochodzenie === 'nowa') status = defOpen;
+        }
         else origin = u.pochodzenie === 'nowa' ? 'nowa' : 'baza';
       }
       await put('items', { id: uid(), exportUid: String(u.uid || uid()), projectId: pid, nr: num(u.nr, n), planId: u.rzut ? map[u.rzut] || null : null,

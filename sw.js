@@ -1,5 +1,5 @@
 // Service worker V6 – atomowe cachowanie wersji (brak rozjazdu wersji plików przy słabym zasięgu)
-const VER = 'przeglad-v15';
+const VER = 'przeglad-v16';
 const FILES = [
   './',
   'index.html',

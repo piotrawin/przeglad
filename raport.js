@@ -32,16 +32,16 @@ if ($('#fImg1')) $('#fImg1').onchange = async e => { const f = e.target.files[0]
 
 // ---------------------------------------------------------------- dane raportu (per przegląd)
 const DANE_POLA = [
-  ['dNazwa', 'Tytuł raportu', 'text'], ['dNr', 'Numer raportu / protokołu', 'text'], ['dRew', 'Rewizja', 'text', ['usterki', 'weryfikacja', 'dokumentacja', 'dokumentacja_ver']],
+  ['dNazwa', 'Tytuł raportu', 'text'], ['dNr', 'Numer raportu / protokołu', 'text'], ['dRew', 'Rewizja', 'text', ['usterki', 'weryfikacja', 'odbior', 'dokumentacja', 'dokumentacja_ver']],
   ['dDataPrz', 'Data przeglądu / weryfikacji / odbioru', 'date'], ['dObiekt', 'Obiekt / inwestycja (nazwa)', 'text'], ['dAdres', 'Adres obiektu', 'text'],
   ['dInwestor', 'Inwestor / Zamawiający', 'text'], ['dProjektant', 'Jednostka projektowa / projektant', 'text', ['dokumentacja', 'dokumentacja_ver']],
   ['dStadium', 'Stadium dokumentacji', 'sel', ['dokumentacja', 'dokumentacja_ver']], ['dRewProj', 'Nr / rewizja weryfikowanego projektu', 'text', ['dokumentacja', 'dokumentacja_ver']],
   ['dDataWpl', 'Data wpływu dokumentacji', 'date', ['dokumentacja', 'dokumentacja_ver']],
-  ['dWerdykt', 'Werdykt ogólny inspektora', 'sel', ['dokumentacja', 'dokumentacja_ver']],
-  ['dUwagiOgolne', 'Uwagi ogólne / podsumowanie (drukowane w raporcie)', 'area', ['dokumentacja', 'dokumentacja_ver']],
-  ['dGW', 'Generalny wykonawca', 'text'], ['dWyk', 'Wykonawca robót elektrycznych', 'text', ['usterki', 'weryfikacja', 'zanikajace', 'pomiary', 'wizja']],
-  ['dUmowa', 'Nr umowy / zlecenia', 'text'], ['dZakres', 'Zakres', 'area'], ['dUczestnicy', 'Uczestnicy', 'area', ['usterki', 'weryfikacja', 'zanikajace', 'pomiary', 'wizja']],
-  ['dCel', 'Cel wizji lokalnej', 'area', ['wizja']], ['dKierownik', 'Kierownik robót / przedstawiciel wykonawcy (podpis)', 'text', ['zanikajace', 'pomiary']],
+  ['dWerdykt', 'Werdykt ogólny inspektora', 'sel', ['odbior', 'dokumentacja', 'dokumentacja_ver']],
+  ['dUwagiOgolne', 'Uwagi ogólne / podsumowanie (drukowane w raporcie)', 'area', ['odbior', 'dokumentacja', 'dokumentacja_ver']],
+  ['dGW', 'Generalny wykonawca', 'text'], ['dWyk', 'Wykonawca robót elektrycznych', 'text', ['usterki', 'weryfikacja', 'odbior', 'zanikajace', 'pomiary', 'wizja']],
+  ['dUmowa', 'Nr umowy / zlecenia', 'text'], ['dZakres', 'Zakres', 'area'], ['dUczestnicy', 'Uczestnicy', 'area', ['usterki', 'weryfikacja', 'odbior', 'zanikajace', 'pomiary', 'wizja']],
+  ['dCel', 'Cel wizji lokalnej', 'area', ['wizja']], ['dKierownik', 'Kierownik robót / przedstawiciel wykonawcy (podpis)', 'text', ['odbior', 'zanikajace', 'pomiary']],
   ['dMiernik', 'Miernik (typ)', 'text', ['pomiary']], ['dMiernikNr', 'Nr fabryczny miernika', 'text', ['pomiary']], ['dWzorc', 'Świadectwo wzorcowania (nr, data)', 'text', ['pomiary']],
   ['dUklad', 'Układ sieci', 'text', ['pomiary']], ['dU0', 'Napięcie U0 [V] (do kryterium Zs)', 'num', ['pomiary']],
   ['dZsK', 'Kryterium Zs – współczynnik (2/3 domyślnie, 0,8 albo 1)', 'text', ['pomiary']]];
@@ -49,7 +49,7 @@ const danePola = typ => DANE_POLA.filter(p => !p[3] || p[3].includes(typ));
 if ($('#bDane')) $('#bDane').onclick = () => daneDialog();
 async function daneDialog() {
   const d = P.dane || (P.dane = {}); const pu = await blobUrl(P.photoObj);
-  const selOpts = k => k === 'dStadium' ? DOC_STADIA : k === 'dWerdykt' ? DOC_WERDYKTY : [];
+  const selOpts = k => k === 'dStadium' ? DOC_STADIA : k === 'dWerdykt' ? (isOdb() ? ODB_WERDYKTY : DOC_WERDYKTY) : [];
   dlg(`<h3>Dane raportu</h3><p class="muted small">Strona tytułowa PDF (i Excela – wypełnia puste pola przy wczytaniu paczki). Puste pola pomijam.</p>
     ${danePola(P.type).map(([k, l, t]) => `<label for="dd_${k}">${esc(l)}</label>${t === 'area' ? `<textarea id="dd_${k}" style="min-height:64px">${esc(d[k] || '')}</textarea>`
       : t === 'sel' ? `<select id="dd_${k}"><option value="">— wybierz —</option>${selOpts(k).map(o => `<option${o === d[k] ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>`
@@ -197,7 +197,7 @@ async function makePdf(o) {
       const tl = R.wrap(title, 20, R.cw - 40, true);
       tl.forEach((l, i) => R.text(l, MG, y + i * 23, { s: 20, b: true, c: NAVY, al: 'c', w: R.cw }));
       y += tl.length * 23 + 6;
-      const sub = [D.dNr ? (typ === 'zanikajace' || typ === 'pomiary' ? 'Protokół nr ' : 'Raport nr ') + D.dNr : '', isVer() ? 'rewizja ' + p2(num(D.dRew || P.rew, 1)) : D.dRew && D.dRew !== '00' ? 'rew. ' + D.dRew : '', 'data: ' + dPrz].filter(Boolean).join('   ·   ');
+      const sub = [D.dNr ? (typ === 'zanikajace' || typ === 'odbior' || typ === 'pomiary' ? 'Protokół nr ' : 'Raport nr ') + D.dNr : '', isVer() ? 'rewizja ' + p2(num(D.dRew || P.rew, 1)) : D.dRew && D.dRew !== '00' ? 'rew. ' + D.dRew : '', 'data: ' + dPrz].filter(Boolean).join('   ·   ');
       R.text(sub, MG, y, { s: 11, c: '#404040', al: 'c', w: R.cw }); y += 24;
       const ph = await emb(P.photoObj, 1600);
       if (ph) { const r = R.img(ph, MG, y, R.cw, 235); R.rect(r.x, r.y, r.w, r.h, { st: LINE }); y += 245; }
@@ -210,8 +210,8 @@ async function makePdf(o) {
         R.rect(MG, y, lw, h, { f: '#F2F2F2', st: LINE }); R.rect(MG + lw, y, vw, h, { st: LINE });
         R.para(l, MG + 6, y + 4, lw - 10, { s: 9.5, b: true, c: '#404040' }); R.para(v, MG + lw + 6, y + 4, vw - 12, { s: 10 }); y += h;
       }
-      if (D.dWerdykt && isDoc(typ)) {
-        const wc = D.dWerdykt.includes('pozytywnie') ? '#2E7D32' : D.dWerdykt.includes('Zwrócono') ? '#C00000' : '#ED7D31';
+      if (D.dWerdykt && (isDoc(typ) || isOdb(typ))) {
+        const wc = D.dWerdykt.includes('pozytywnie') || D.dWerdykt.includes('bez uwag') ? '#2E7D32' : D.dWerdykt.includes('Zwrócono') || D.dWerdykt.includes('Odmowa') ? '#C00000' : '#ED7D31';
         if (y + 34 > R.bottom - 70) { R.add(); y = R.y; }
         y += 8; R.rect(MG, y, R.cw, 24, { f: wc });
         R.text('WERDYKT: ' + D.dWerdykt.toUpperCase(), MG + 8, y + 6.5, { s: 10.5, b: true, c: '#fff', al: 'c', w: R.cw - 16 });
@@ -232,18 +232,24 @@ async function makePdf(o) {
           : 'Usunięto ' + us + ' z ' + base.length + ' usterek' + (base.length ? ' (' + Math.round(us / base.length * 100) + ' %)' : '') + '. Częściowo: ' + (c['Częściowo'] || 0) + ', nieusunięte: ' + (c[openS] || 0) + ', nowe stwierdzone podczas weryfikacji: ' + (c['Nowa'] || 0) + '.';
         R.para(txt, MG, y, R.cw, { s: 10, b: true, c: '#2E7D32' });
       }
+      if (isOdb(typ)) {
+        const kc = { Krytyczna: 0, Istotna: 0, Drobna: 0 };
+        for (const it of items) if (resOf(it, typ) !== 'Odebrano' && kc[it.kat] != null) kc[it.kat]++;
+        const totK = kc.Krytyczna + kc.Istotna + kc.Drobna;
+        if (totK) { R.para('Wagi zgłoszonych uwag: Krytyczna: ' + kc.Krytyczna + ', Istotna: ' + kc.Istotna + ', Drobna: ' + kc.Drobna + '.', MG, y, R.cw, { s: 9.5, b: true, c: kc.Krytyczna ? '#C00000' : '#404040' }); y += 14; }
+      }
       if (typ === 'pomiary') { const neg = c['Negatywny'] || 0; R.para(neg ? 'Wynik negatywny: ' + neg + ' – szczegóły w zestawieniu.' : (c['Pozytywny'] ? 'Wszystkie ocenione pomiary z wynikiem pozytywnym.' : ''), MG, y, R.cw, { s: 10, b: true, c: neg ? '#C00000' : '#2E7D32' }); }
       const sy = R.bottom - 62, sig = (sx, w, lab, name) => { R.line(sx, sy + 34, sx + w, sy + 34, '#808080', 0.6); R.text(lab, sx, sy + 38, { s: 8.5, c: GRAY }); if (name) R.text(name, sx, sy + 48, { s: 9.5 }); };
       R.text((D.dMiejsc ? D.dMiejsc + ', ' : '') + 'dnia ' + isoToPl(today()), MG, sy, { s: 9.5, c: '#404040' });
-      if (typ === 'zanikajace' || typ === 'pomiary') { const w = (R.cw - 40) / 2; sig(MG, w, 'Inspektor nadzoru (podpis)', D.dInspektor); sig(MG + w + 40, w, typ === 'pomiary' ? 'Wykonujący pomiary / kierownik robót (podpis)' : 'Kierownik robót / przedstawiciel wykonawcy (podpis)', D.dKierownik); }
+      if (typ === 'zanikajace' || typ === 'odbior' || typ === 'pomiary') { const w = (R.cw - 40) / 2; sig(MG, w, 'Inspektor nadzoru (podpis)', D.dInspektor); sig(MG + w + 40, w, typ === 'pomiary' ? 'Wykonujący pomiary / kierownik robót (podpis)' : 'Kierownik robót / przedstawiciel wykonawcy (podpis)', D.dKierownik); }
       else sig(MG + R.cw - 230, 230, 'Inspektor nadzoru (podpis)', D.dInspektor);
     }
 
     // ---------- zestawienie
-    if (o.zest && (items.length || (isDoc(typ) && D.dUwagiOgolne))) {
+    if (o.zest && (items.length || ((isDoc(typ) || isOdb(typ)) && D.dUwagiOgolne))) {
       prog('Zestawienie', 0.06); R.add();
-      R.h1({ usterki: 'ZESTAWIENIE UWAG', weryfikacja: 'ZESTAWIENIE USTEREK – STAN PO WERYFIKACJI', zanikajace: 'WYKAZ ODBIERANYCH ROBÓT', pomiary: 'WYNIKI POMIARÓW', wizja: 'ZESTAWIENIE ELEMENTÓW', dokumentacja: 'ZESTAWIENIE UWAG DO DOKUMENTACJI PROJEKTOWEJ', dokumentacja_ver: 'ZESTAWIENIE UWAG – WERYFIKACJA REWIZJI PROJEKTU' }[typ]);
-      if (isDoc(typ) && D.dUwagiOgolne) {
+      R.h1({ usterki: 'ZESTAWIENIE UWAG', weryfikacja: 'ZESTAWIENIE USTEREK – STAN PO WERYFIKACJI', zanikajace: 'WYKAZ ODBIERANYCH ROBÓT', odbior: 'WYKAZ ODBIERANYCH INSTALACJI – ODBIÓR KOŃCOWY', pomiary: 'WYNIKI POMIARÓW', wizja: 'ZESTAWIENIE ELEMENTÓW', dokumentacja: 'ZESTAWIENIE UWAG DO DOKUMENTACJI PROJEKTOWEJ', dokumentacja_ver: 'ZESTAWIENIE UWAG – WERYFIKACJA REWIZJI PROJEKTU' }[typ]);
+      if ((isDoc(typ) || isOdb(typ)) && D.dUwagiOgolne) {
         const bh = R.paraH(D.dUwagiOgolne, R.cw - 14, { s: 9.5 }) + 22;
         R.need(bh + 6);
         R.rect(MG, R.y, R.cw, bh, { f: '#F7F9FC', st: LINE });
@@ -268,6 +274,7 @@ async function makePdf(o) {
           usterki: [{ h: 'Nr', w: 0.06, al: 'c' }, { h: 'Rodzaj instalacji', w: 0.2 }, { h: 'Opis usterki', w: 0.5 }, { h: 'Kategoria', w: 0.11, al: 'c' }, { h: 'Rzut', w: 0.13 }],
           weryfikacja: [{ h: 'Nr', w: 0.06, al: 'c' }, { h: 'Instalacja', w: 0.16 }, { h: 'Opis usterki', w: 0.38 }, { h: 'Status', w: 0.11, al: 'c' }, { h: 'Weryfikacja – data, notatka', w: 0.29 }],
           zanikajace: [{ h: 'Lp.', w: 0.06, al: 'c' }, { h: 'Roboty / element', w: 0.24 }, { h: 'Zakres, uwagi', w: 0.38 }, { h: 'Lokalizacja', w: 0.15 }, { h: 'Wynik', w: 0.17, al: 'c' }],
+          odbior: [{ h: 'Lp.', w: 0.05, al: 'c' }, { h: 'Element / Instalacja', w: 0.22 }, { h: 'Uwagi / ustalenia', w: 0.33 }, { h: 'Lokalizacja', w: 0.13 }, { h: 'Waga', w: 0.11, al: 'c' }, { h: 'Wynik', w: 0.16, al: 'c' }],
           pomiary: [{ h: 'Nr', w: 0.05, al: 'c' }, { h: 'Rodzaj pomiaru', w: 0.22 }, { h: 'Obwód / miejsce', w: 0.25 }, { h: 'Wynik', w: 0.12, al: 'c' }, { h: 'Kryterium', w: 0.14, al: 'c' }, { h: 'Ocena', w: 0.11, al: 'c' }, { h: 'Rzut', w: 0.11 }],
           wizja: [{ h: 'Nr', w: 0.06, al: 'c' }, { h: 'Element', w: 0.2 }, { h: 'Ilość', w: 0.09, al: 'c' }, { h: 'Stan', w: 0.13, al: 'c' }, { h: 'Opis stanu, ustalenia', w: 0.38 }, { h: 'Rzut', w: 0.14 }],
           dokumentacja: [{ h: 'Nr', w: 0.05, al: 'c' }, { h: 'Część / Instalacja', w: 0.21 }, { h: 'Odniesienie / Arkusz', w: 0.16 }, { h: 'Treść uwagi', w: 0.42 }, { h: 'Klasyfikacja', w: 0.16, al: 'c' }],
@@ -277,6 +284,7 @@ async function makePdf(o) {
           if (typ === 'usterki') return { c: [it.nr, it.inst, it.opis, it.kat, plName(it)], fill: [null, null, null, fill, null], col: [null, null, null, fc, null] };
           if (typ === 'weryfikacja') { const sd = fmtPlDate(it.statusDate); return { c: [it.nr, it.inst, it.opis, r, it.origin === 'nowa' ? 'stwierdzona podczas weryfikacji' : [sd, it.note].filter(Boolean).join(' – ')], fill: [fill, null, null, fill, null], col: [fc, null, null, fc, null] }; }
           if (typ === 'zanikajace') return { c: [it.nr, [f.element, it.inst].filter(Boolean).join('\n'), it.opis, plName(it), r], fill: [null, null, null, null, fill], col: [null, null, null, null, fc] };
+          if (typ === 'odbior') { const kw = r !== 'Odebrano' ? (it.kat || '') : ''; const kc = kw && KCOL[kw] ? KCOL[kw] : null; return { c: [it.nr, [f.element, it.inst].filter(Boolean).join('\n'), it.opis || (r === 'Odebrano' ? 'Bez uwag' : ''), plName(it), kw || '—', r], fill: [null, null, null, null, kc ? kc[0] : null, fill], col: [null, null, null, null, kc ? kc[1] : null, fc] }; }
           if (typ === 'pomiary') return { c: [it.nr, f.typ || '', [f.obwod, f.zab ? 'zab. ' + f.zab : ''].filter(Boolean).join(', ') + (it.opis ? '\n' + it.opis : ''), pomVal(f), kryterium(f), r, plName(it)], fill: [null, null, null, null, null, fill, null], col: [null, null, null, null, null, fc, null] };
           if (typ === 'dokumentacja') return { c: [it.nr, [f.element, it.inst].filter(Boolean).join('\n'), f.ref || (it.planId ? plName(it) : 'Uwaga ogólna'), it.opis, r], fill: [null, null, null, null, fill], col: [null, null, null, null, fc] };
           if (typ === 'dokumentacja_ver') { const sd = fmtPlDate(it.statusDate); return { c: [it.nr, [f.element, it.inst, f.ref || (it.planId ? plName(it) : 'Uwaga ogólna')].filter(Boolean).join('\n'), it.opis, r, it.origin === 'nowa' ? 'nowa uwaga z tej rewizji' : [sd, it.note].filter(Boolean).join(' – ')], fill: [fill, null, null, fill, null], col: [fc, null, null, fc, null] }; }
@@ -350,6 +358,7 @@ async function makePdf(o) {
           else if (typ === 'dokumentacja') { head += [f.element, it.inst].filter(Boolean).join(' · ') || 'uwaga do dokumentacji'; lines = [[it.opis || '(brak opisu)', false]]; if (f.ref) lines.push(['Odniesienie: ' + f.ref, false, 8.5, GRAY]); }
           else if (typ === 'dokumentacja_ver') { head += [f.element, it.inst].filter(Boolean).join(' · ') || 'uwaga do dokumentacji'; lines = [[it.opis || '(brak opisu)', false], [(it.origin === 'nowa' ? 'Nowa uwaga z tej rewizji' : 'Weryfikacja' + (it.statusDate ? ' ' + fmtPlDate(it.statusDate) : '') + ': ' + r.toLowerCase()) + (it.note ? ' – ' + it.note : ''), true]]; if (f.ref) lines.push(['Odniesienie: ' + f.ref, false, 8.5, GRAY]); }
           else if (typ === 'zanikajace') { head += f.element || 'roboty'; lines = [[it.opis || '', false], [(it.inst ? it.inst + '  ·  ' : '') + 'Wynik: ' + (r || '—') + (f.resData ? ' (' + fmtPlDate(f.resData) + ')' : ''), true]]; }
+          else if (typ === 'odbior') { const kw = r !== 'Odebrano' && it.kat ? '  ·  Waga: ' + it.kat : ''; head += f.element || it.inst || 'odbiór'; lines = [[it.opis || (r === 'Odebrano' ? 'Odebrano bez uwag.' : ''), false], [(it.inst ? it.inst + '  ·  ' : '') + 'Wynik: ' + (r || '—') + kw + (f.resData ? ' (' + fmtPlDate(f.resData) + ')' : ''), true]]; }
           else if (typ === 'pomiary') { head += f.typ || 'pomiar'; lines = [[(f.obwod || '') + (f.zab ? ', zab. ' + f.zab : ''), false], [(pomVal(f) || 'brak wartości') + (kryterium(f) ? '  (kryterium ' + kryterium(f) + ')' : '') + (r ? '  –  ' + r : ''), true], [it.opis || '', false]]; }
           else { head += (f.element || 'element') + (f.ilosc ? ' – ' + fnum(f.ilosc) + ' ' + (f.jm || 'szt.') : ''); lines = [[(r ? 'Stan: ' + r : 'Stan: nie oceniono') + (it.inst ? '  ·  ' + it.inst : ''), true], [it.opis || '', false]]; }
           lines.push([(isDoc(typ) ? 'Arkusz: ' : 'Rzut: ') + (it.planId ? plName(it) : (isDoc(typ) ? 'Uwaga ogólna' : '—')), false, 8.5, GRAY]);
@@ -400,7 +409,7 @@ async function makePdf(o) {
     prog('Zapisywanie pliku…', 0.98);
     const bytes = await doc.save();
     const blob = new Blob([bytes], { type: 'application/pdf' });
-    const name = safeName((typ === 'zanikajace' ? 'Protokol_odbioru_' : typ === 'pomiary' ? 'Pomiary_' : typ === 'wizja' ? 'Wizja_lokalna_' : typ === 'dokumentacja' ? 'Weryfikacja_projektu_' : typ === 'dokumentacja_ver' ? 'Weryfikacja_rewizji_' : isVer() ? 'Weryfikacja_' : 'Raport_') + (D.dObiekt || P.name)) + '_' + today() + '.pdf';
+    const name = safeName((typ === 'zanikajace' ? 'Protokol_odbioru_' : typ === 'odbior' ? 'Odbior_koncowy_' : typ === 'pomiary' ? 'Pomiary_' : typ === 'wizja' ? 'Wizja_lokalna_' : typ === 'dokumentacja' ? 'Weryfikacja_projektu_' : typ === 'dokumentacja_ver' ? 'Weryfikacja_rewizji_' : isVer() ? 'Weryfikacja_' : 'Raport_') + (D.dObiekt || P.name)) + '_' + today() + '.pdf';
     await offerFile(blob, name, 'application/pdf', `<b>${esc(name)}</b><br><span class="muted">${n} stron · ${items.length} ${esc(M.items)}</span>${o.html ? '<br><span class="muted small">Po zamknięciu tego okna przygotuję plik HTML.</span>' : ''}`, null);
     if (o.html) { await waitDlgClosed(); await makeHtml(); }
   } catch (err) { console.error(err); dlgClose(); await info('Nie udało się utworzyć PDF', err.message || String(err)); }
@@ -433,7 +442,7 @@ function pdfTable(R, cols, rows, onRow) {
 if ($('#bAi')) $('#bAi').onclick = () => aiDialog();
 function aiLines() {
   return ITEMS.filter(it => (it.opis || '').trim()).sort((a, b) => num(a.nr, 0) - num(b.nr, 0)).map(it => {
-    const ctx = isDoc() ? [(it.f || {}).element, it.inst, (it.f || {}).ref, (it.f || {}).klasyf] : isAlt() ? [(it.f || {}).element, it.inst] : [it.inst, it.kat];
+    const ctx = isDoc() ? [(it.f || {}).element, it.inst, (it.f || {}).ref, (it.f || {}).klasyf] : isOdb() ? [(it.f || {}).element, it.inst, (it.f || {}).wynik, it.kat] : isAlt() ? [(it.f || {}).element, it.inst] : [it.inst, it.kat];
     return '#' + num(it.nr, 0) + ' [' + ctx.filter(Boolean).join('; ') + ']: ' + it.opis.trim().replace(/\s*\n\s*/g, ' / ');
   });
 }
@@ -442,6 +451,7 @@ function aiPrompt(lines) {
     usterki: 'opisy usterek z przeglądu',
     weryfikacja: 'opisy usterek z przeglądu',
     zanikajace: 'opisy odbieranych robót zanikających',
+    odbior: 'uwagi i ustalenia z odbioru końcowego instalacji',
     wizja: 'opisy stanu istniejącego z wizji lokalnej',
     dokumentacja: 'uwagi inspektora nadzoru do weryfikowanej dokumentacji projektowej',
     dokumentacja_ver: 'uwagi inspektora nadzoru do dokumentacji projektowej'

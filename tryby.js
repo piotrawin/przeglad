@@ -3,6 +3,16 @@
 //  Tryby (rodzaje przeglądów) + kalkulator kryteriów pomiarowych (V6)
 // ======================================================================
 const ZAN_RES = [['Odebrano', '#2E7D32'], ['Odebrano z uwagami', '#ED7D31'], ['Nie odebrano', '#C00000']];
+const ODB_RES = [['Odebrano', '#2E7D32'], ['Odebrano z uwagami', '#ED7D31'], ['Nie odebrano', '#C00000']];
+const ODB_WERDYKTY = ['Odebrano bez uwag', 'Odebrano warunkowo (z uwagami)', 'Odmowa odbioru – do usunięcia wad i ponownego zgłoszenia'];
+const ODB_EL = [
+  'Rozdzielnica elektryczna', 'Oświetlenie podstawowe', 'Oświetlenie awaryjne i ewakuacyjne', 'Oświetlenie zewnętrzne / terenu',
+  'Gniazda i łączniki', 'Zasilanie urządzeń / instalacja siłowa', 'WLZ i linie zasilające', 'Trasy kablowe',
+  'Instalacja odgromowa', 'Uziemienia i połączenia wyrównawcze', 'Wyłącznik ppoż. PWP / zasilanie ppoż.',
+  'Przepusty i uszczelnienia ppoż.', 'Szafa RACK / okablowanie LAN / światłowody', 'Instalacja SSP / DSO / oddymianie',
+  'CCTV / KD / SSWiN / BMS', 'Instalacja fotowoltaiczna (PV) / EV', 'Oznakowanie, opisy i schematy',
+  'Dokumentacja powykonawcza i protokoły pomiarów', 'Inne'
+];
 const POM_RES = [['Pozytywny', '#2E7D32'], ['Negatywny', '#C00000']];
 const WIZ_RES = [['Dobry', '#2E7D32'], ['Do naprawy', '#ED7D31'], ['Do wymiany', '#C00000'], ['Do sprawdzenia', '#2F75B5']];
 const DOC_RES = [['Niezgodność (do poprawy)', '#C00000'], ['Brak / do uzupełnienia', '#ED7D31'], ['Do wyjaśnienia', '#2F75B5'], ['Zalecenie', '#6B7280']];
@@ -40,6 +50,9 @@ const MODES = {
   zanikajace: { typ: 'zanikajace', nazwa: 'Odbiór robót zanikających', item: 'Odbiór', items: 'pozycji', add: '+ Odbiór', opisL: 'Zakres odebranych robót, uwagi',
     title: 'PROTOKÓŁ ODBIORU ROBÓT ZANIKAJĄCYCH I ULEGAJĄCYCH ZAKRYCIU', res: ZAN_RES, resKey: 'wynik', resL: 'Wynik odbioru', badge: ['Roboty zanikające', '#e3f1e4', '#1b5e20'],
     opis: 'uziomy, wyrównania, rury i przewody przed zakryciem – wynik odbioru, zdjęcia, protokół PDF' },
+  odbior: { typ: 'odbior', nazwa: 'Odbiór końcowy instalacji', item: 'Odbiór', items: 'pozycji', add: '+ Odbiór', opisL: 'Uwagi / ustalenia odbiorowe',
+    title: 'PROTOKÓŁ Z PRZEGLĄDU INSTALACJI – ODBIÓR KOŃCOWY', res: ODB_RES, resKey: 'wynik', resL: 'Wynik odbioru', badge: ['Odbiór końcowy', '#dcfce7', '#166534'],
+    opis: 'odbiór wykonanych instalacji (rozdzielnice, oprawy, ppoż., dokumentacja) – wynik OK / z uwagami, waga uwagi, zdjęcia, protokół PDF' },
   pomiary: { typ: 'pomiary', nazwa: 'Mapa pomiarów', item: 'Pomiar', items: 'pomiarów', add: '+ Pomiar', opisL: 'Uwagi',
     title: 'PROTOKÓŁ Z POMIARÓW ELEKTRYCZNYCH', res: POM_RES, resKey: 'wynik', resL: 'Ocena', badge: ['Pomiary', '#e0ecf8', '#1F3864'],
     opis: 'punkty pomiarowe na rzucie: Zs, izolacja, RCD, uziemienie, oświetlenie awaryjne – ocena automatyczna' },
@@ -53,8 +66,9 @@ const MODES = {
     title: 'KARTA WERYFIKACJI REWIZJI DOKUMENTACJI PROJEKTOWEJ', res: DOC_RES, resKey: 'klasyf', resL: 'Klasyfikacja', badge: ['Weryfikacja projektu', '#e9dcf5', '#5a2390'],
     opis: 'sprawdzenie wprowadzenia uwag w nowej rewizji dokumentacji projektowej' } };
 
-const ALT = ['zanikajace', 'pomiary', 'wizja', 'dokumentacja', 'dokumentacja_ver'];
-const ALT_OTHER = ['zanikajace', 'pomiary', 'wizja'];
+const ALT = ['zanikajace', 'odbior', 'pomiary', 'wizja', 'dokumentacja', 'dokumentacja_ver'];
+const ALT_OTHER = ['odbior', 'zanikajace', 'pomiary', 'wizja'];
+const isOdb = (t = P && P.type) => t === 'odbior';
 const isDoc = (t = P && P.type) => t === 'dokumentacja' || t === 'dokumentacja_ver';
 const isDocVer = (t = P && P.type) => t === 'dokumentacja_ver';
 const isAnyVer = (t = P && P.type) => t === 'weryfikacja' || t === 'dokumentacja_ver';
@@ -113,6 +127,7 @@ function altHead(it) {
   const f = it.f || {};
   if (P.type === 'pomiary') return f.typ || 'Pomiar – wybierz rodzaj';
   if (isDoc()) return f.element || it.inst || 'Uwaga do dokumentacji';
+  if (isOdb()) return f.element || it.inst || 'Element – nie wybrano';
   return f.element || (P.type === 'wizja' ? 'Element – nie wybrano' : 'Roboty – nie wybrano');
 }
 function altSub(it) {
@@ -126,6 +141,13 @@ function altSub(it) {
     else parts.push(esc(pl ? pl.name : 'uwaga ogólna'));
     if (Array.isArray(f.shapes) && f.shapes.length) parts.push(f.shapes.length + ' zazn.');
     return parts.join(' · ');
+  }
+  else if (isOdb()) {
+    if (it.kat && r !== 'Odebrano') {
+      const kc = KCOL[it.kat];
+      parts.push(`<b style="color:${kc ? (kc[0] === '#FFE699' ? '#a16207' : kc[0]) : '#333'}">${esc(it.kat)}</b>`);
+    }
+    if (it.inst) parts.push(esc(it.inst));
   }
   else if (P.type === 'wizja') { if (f.ilosc) parts.push(esc(fnum(f.ilosc) + ' ' + (f.jm || 'szt.'))); if (it.inst) parts.push(esc(it.inst)); }
   else if (it.inst) parts.push(esc(it.inst));
@@ -143,12 +165,26 @@ function altText(it) {
 // ======================================================================
 const segRes = (m, v) => `<div class="seg wrap" id="aRes">${m.res.map(r => `<button data-r="${esc(r[0])}" class="${r[0] === v ? 'on' : ''}" style="${r[0] === v ? `background:${r[1]};color:#fff` : ''}">${esc(r[0])}</button>`).join('')}</div>`;
 const elSelect = (list, v) => { const o = list.slice(); if (v && !o.includes(v)) o.push(v); return `<select id="aEl" class="grow"><option value="">— wybierz —</option>${o.map(x => `<option${x === v ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select>`; };
+function syncOdbKatBox(it) {
+  if (!isOdb()) return;
+  const w = (it && it.f && it.f.wynik) || '';
+  const hasUwagi = w === 'Odebrano z uwagami' || w === 'Nie odebrano';
+  $('#shKatBox').hidden = !hasUwagi;
+  $('#shLibBox').hidden = !hasUwagi;
+  const lbl = $('#shKatBox label');
+  if (lbl) lbl.textContent = 'Waga uwagi';
+}
 function renderAlt(it) {
   const box = $('#shAlt'); const alt = isAlt();
   const anchor = P.type === 'pomiary' ? ($('#shMediaRow') || $('#shPhoto')) : $('#shKatBox'); if (box.nextElementSibling !== anchor) anchor.parentNode.insertBefore(box, anchor);
-  box.hidden = !alt; $('#shKatBox').hidden = alt; $('#shLibBox').hidden = alt; $('#shInstBox').hidden = P.type === 'pomiary';
+  box.hidden = !alt;
+  $('#shKatBox').hidden = alt;
+  $('#shLibBox').hidden = alt;
+  const katLbl = $('#shKatBox label');
+  if (katLbl) katLbl.textContent = isOdb() ? 'Waga uwagi' : 'Kategoria';
+  $('#shInstBox').hidden = P.type === 'pomiary';
   $('#shOpisL').textContent = mode().opisL;
-  $('#shOpis').placeholder = alt ? (P.type === 'pomiary' ? 'np. pomiar przy gnieździe najdalej od rozdzielnicy' : 'Opisz… (możesz dyktować – mikrofon na klawiaturze)') : 'Opisz usterkę… (na iPhonie możesz dyktować – mikrofon na klawiaturze)';
+  $('#shOpis').placeholder = alt ? (P.type === 'pomiary' ? 'np. pomiar przy gnieździe najdalej od rozdzielnicy' : isOdb() ? 'Opisz stan lub uwagi (przy „Odebrano” pole może zostać puste)…' : 'Opisz… (możesz dyktować – mikrofon na klawiaturze)') : 'Opisz usterkę… (na iPhonie możesz dyktować – mikrofon na klawiaturze)';
   if (!alt) { box.innerHTML = ''; return; }
   const f = itF(it), m = mode();
   if (P.type === 'pomiary') {
@@ -168,10 +204,11 @@ function renderAlt(it) {
       <input id="aRef" value="${esc(f.ref || '')}" placeholder="np. Rys. E-04, schemat RG-1 / Opis techn. pkt 4.2">
       <label>${esc(m.resL)}</label>${segRes(m, f.klasyf)}`;
   } else {
-    const list = P.type === 'wizja' ? WIZ_EL : ZAN_EL;
-    box.innerHTML = `<label>${P.type === 'wizja' ? 'Element' : 'Rodzaj robót / element'}</label><div class="row">${elSelect(list, f.element)}<button class="sm" id="aElAdd" style="flex:none">Inny…</button></div>
+    const list = P.type === 'wizja' ? WIZ_EL : isOdb() ? ODB_EL : ZAN_EL;
+    box.innerHTML = `<label>${P.type === 'wizja' ? 'Element' : isOdb() ? 'Etap / odbierany element instalacji' : 'Rodzaj robót / element'}</label><div class="row">${elSelect(list, f.element)}<button class="sm" id="aElAdd" style="flex:none">Inny…</button></div>
       ${P.type === 'wizja' ? `<label for="aIl">Ilość</label><div class="row"><input id="aIl" class="grow" inputmode="decimal" value="${esc(f.ilosc ?? '')}" placeholder="1"><select id="aJm" style="width:90px;flex:none">${['szt.', 'm', 'kpl.', 'mb'].map(x => `<option${x === (f.jm || 'szt.') ? ' selected' : ''}>${x}</option>`).join('')}</select></div>` : ''}
       <label>${esc(m.resL)}</label>${segRes(m, f[m.resKey])}<p class="muted small" id="aResD">${f.resData ? 'Ustawiono: ' + esc(fmtDate(f.resData)) : ''}</p>`;
+    if (isOdb()) syncOdbKatBox(it);
   }
 }
 
@@ -182,6 +219,13 @@ async function altRes(it, v, manual) {
   const prev = f[m.resKey];
   f[m.resKey] = v; f.resData = v ? Date.now() : 0; if (P.type === 'pomiary') f.wynikR = !!manual && !!v;
   if (isDoc()) it.kat = v;
+  if (isOdb()) {
+    if (v === 'Odebrano' || !v) {
+      it.kat = '';
+      document.querySelectorAll('#shKat button').forEach(x => x.classList.remove('on'));
+    }
+    syncOdbKatBox(it);
+  }
   document.querySelectorAll('#aRes button').forEach(b => { const on = b.dataset.r === v, c = m.res.find(r => r[0] === b.dataset.r)[1]; b.classList.toggle('on', on); b.style.background = on ? c : ''; b.style.color = on ? '#fff' : ''; });
   const d = $('#aResD'); if (d) d.textContent = P.type === 'pomiary' ? (v ? (manual ? 'Ocena wpisana ręcznie.' : 'Ocena automatyczna (z kryterium).') : 'Ocena pojawi się sama po wpisaniu wyniku i kryterium.') : (v ? 'Ustawiono: ' + fmtDate(f.resData) : '');
   setAltTitle(it);
@@ -240,7 +284,7 @@ if ($('#shAlt')) {
     const b = e.target.closest('#aRes button');
     if (b) { const m = mode(); const v = itF(it)[m.resKey] === b.dataset.r ? '' : b.dataset.r; await altRes(it, v, true); altSave(it, true); return; }
     if (e.target.id === 'aElAdd') {
-      const v = await ask(isDoc() ? 'Część opracowania / element' : P.type === 'wizja' ? 'Element' : 'Rodzaj robót', { value: itF(it).element || '' }); if (!v) return;
+      const v = await ask(isDoc() ? 'Część opracowania / element' : isOdb() ? 'Etap / element odbioru' : P.type === 'wizja' ? 'Element' : 'Rodzaj robót', { value: itF(it).element || '' }); if (!v) return;
       itF(it).element = v; renderAlt(it); setAltTitle(it); altSave(it, true);
     }
   });
@@ -250,7 +294,7 @@ if ($('#shAlt')) {
 function altDefaults(last, planId) {
   const f = {}, l = (last && last.f) || {};
   if (P.type === 'pomiary' && l.typ) Object.assign(f, { typ: l.typ, jedn: l.jedn, kier: l.kier, limit: l.limit, limit2: l.limit2, zab: l.zab, idn: l.idn, rcdTyp: l.rcdTyp });
-  if (P.type === 'zanikajace' && l.element) f.element = l.element;
+  if ((P.type === 'zanikajace' || P.type === 'odbior') && l.element) f.element = l.element;
   if (P.type === 'wizja') { f.ilosc = '1'; f.jm = 'szt.'; }
   if (isDoc()) {
     f.klasyf = l.klasyf || DOC_RES[0][0];

@@ -114,6 +114,16 @@ const isVer = () => false, statOf = () => '';
     ok(html.includes('Przegląd V6'), 'brak podpisu wersji V6 w stopce HTML');
   });
 
+  // 11. Nowy tryb Odbiór końcowy
+  test('Tryb odbior: metadane, wynik i kolor pinezki', () => {
+    ok(MODES.odbior && ODB_EL.length >= 15 && ODB_WERDYKTY.length === 3);
+    const itOk = { kat: '', f: { element: 'Rozdzielnica elektryczna', wynik: 'Odebrano' } };
+    const itUw = { kat: 'Krytyczna', f: { element: 'Oświetlenie podstawowe', wynik: 'Odebrano z uwagami' } };
+    eq(resOf(itOk, 'odbior'), 'Odebrano');
+    eq(resCol(itOk, 'odbior')[0], '#2E7D32');
+    eq(resCol(itUw, 'odbior')[0], '#ED7D31');
+  });
+
   const passed = results.filter(r => r.ok).length;
   const sum = document.getElementById('sum');
   sum.className = 'sum ' + (passed === results.length ? 'ok' : 'bad');

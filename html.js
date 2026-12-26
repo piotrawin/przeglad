@@ -35,6 +35,7 @@ async function makeHtml() {
         if (typ === 'dokumentacja_ver') lines.push(['Weryfikacja rewizji', it.origin === 'nowa' ? 'nowa uwaga z tej rewizji' + (it.note ? ': ' + it.note : '') : [fmtPlDate(it.statusDate), it.note].filter(Boolean).join(' – ') || 'nie sprawdzono']);
       }
       if (typ === 'zanikajace') { head = f.element || 'roboty'; if (it.inst) lines.push(['Instalacja', it.inst]); lines.push(['Zakres, uwagi', it.opis || '—']); if (f.resData) lines.push(['Data odbioru', fmtPlDate(f.resData)]); }
+      if (typ === 'odbior') { head = f.element || it.inst || 'odbiór'; if (it.inst) lines.push(['Instalacja', it.inst]); if (resOf(it, typ) !== 'Odebrano' && it.kat) lines.push(['Waga uwagi', it.kat]); lines.push(['Uwagi / ustalenia', it.opis || (resOf(it, typ) === 'Odebrano' ? 'Odebrano bez uwag' : '—')]); if (f.resData) lines.push(['Data odbioru', fmtPlDate(f.resData)]); }
       if (typ === 'pomiary') { head = f.typ || 'pomiar'; lines.push(['Obwód / miejsce', [f.obwod, f.zab ? 'zab. ' + f.zab : ''].filter(Boolean).join(', ') || '—'], ['Wynik', pomVal(f) || '—'], ['Kryterium', kryterium(f) || '—']); if (it.opis) lines.push(['Uwagi', it.opis]); }
       if (typ === 'wizja') { head = f.element || 'element'; lines.push(['Ilość', f.ilosc ? fnum(f.ilosc) + ' ' + (f.jm || 'szt.') : '—']); if (it.inst) lines.push(['Instalacja', it.inst]); lines.push(['Opis stanu', it.opis || '—']); }
       out.push({ n: num(it.nr, 0), plan: it.planId && pls.some(p => p.id === it.planId) ? it.planId : '', x: clamp01(it.x), y: clamp01(it.y),
@@ -46,11 +47,11 @@ async function makeHtml() {
     const data = { typ, doc: isDoc(typ), ver: isVer(), doneStat: verDoneStat(typ), openStat: verOpenStat(typ),
       title: D.dNazwa || M.title, obiekt: D.dObiekt || P.name, adres: D.dAdres || '', nr: D.dNr || '',
       rew: isVer() ? p2(num(D.dRew || P.rew, 1)) : '', data: D.dDataPrz || fmtPlDate(P.created), insp: D.dInspektor || '', upr: D.dUpr || '', firma: D.dFirma || '',
-      werdykt: isDoc(typ) ? (D.dWerdykt || '') : '', uwagiOg: isDoc(typ) ? (D.dUwagiOgolne || '') : '',
+      werdykt: (isDoc(typ) || isOdb(typ)) ? (D.dWerdykt || '') : '', uwagiOg: (isDoc(typ) || isOdb(typ)) ? (D.dUwagiOgolne || '') : '',
       item: M.item, items: M.items, resL: typ === 'usterki' ? 'Kategoria' : isVer() ? 'Status' : M.resL, legend, plans, list: out, gen: fmtPlDate(Date.now()) };
     const html = htmlTemplate(data);
     const blob = new Blob([html], { type: 'text/html' });
-    const name = safeName((typ === 'dokumentacja' ? 'Weryfikacja_projektu_' : typ === 'dokumentacja_ver' ? 'Weryfikacja_rewizji_' : isVer() ? 'Weryfikacja_' : typ === 'pomiary' ? 'Pomiary_' : typ === 'zanikajace' ? 'Odbior_' : typ === 'wizja' ? 'Wizja_' : 'Raport_') + (D.dObiekt || P.name)) + '_' + today() + '.html';
+    const name = safeName((typ === 'dokumentacja' ? 'Weryfikacja_projektu_' : typ === 'dokumentacja_ver' ? 'Weryfikacja_rewizji_' : isVer() ? 'Weryfikacja_' : typ === 'pomiary' ? 'Pomiary_' : typ === 'odbior' ? 'Odbior_koncowy_' : typ === 'zanikajace' ? 'Odbior_' : typ === 'wizja' ? 'Wizja_' : 'Raport_') + (D.dObiekt || P.name)) + '_' + today() + '.html';
     await offerFile(blob, name, 'text/html', `<b>${esc(name)}</b><br><span class="muted">${items.length} ${esc(M.items)} · ${(blob.size / 1048576).toFixed(1).replace('.', ',')} MB</span><span class="muted small">Otwórz w przeglądarce (Safari, Chrome, Edge). Jeśli w podglądzie maila widać tylko tekst – zapisz plik i otwórz go w przeglądarce.</span>`, null);
   } catch (err) { console.error(err); dlgClose(); await info('Nie udało się utworzyć raportu', err.message || String(err)); }
 }
@@ -104,7 +105,7 @@ table{table-layout:fixed}td{overflow-wrap:anywhere}
 <header><h1>${e(d.title)}</h1><div class="s">${e([d.obiekt, d.adres].filter(Boolean).join(' · '))}<br>${e([d.nr ? 'nr ' + d.nr : '', d.rew ? 'rew. ' + d.rew : '', 'data: ' + d.data, d.insp ? 'inspektor: ' + d.insp + (d.upr ? ' (upr. ' + d.upr + ')' : '') : ''].filter(Boolean).join(' · '))}</div></header>
 <noscript><p style="background:#fff3cd;padding:10px;margin:0">Ten podgląd nie uruchamia interaktywnej części raportu. Zapisz plik i otwórz go w przeglądarce (Safari, Chrome, Edge).</p></noscript>
 <div class="wrap">
-${d.werdykt ? `<div style="background:${d.werdykt.includes('pozytywnie') ? '#2E7D32' : d.werdykt.includes('Zwrócono') ? '#C00000' : '#ED7D31'};color:#fff;padding:9px 14px;border-radius:10px;font-weight:700;margin-bottom:10px">WERDYKT: ${e(d.werdykt)}</div>` : ''}
+${d.werdykt ? `<div style="background:${d.werdykt.includes('pozytywnie') || d.werdykt.includes('bez uwag') ? '#2E7D32' : d.werdykt.includes('Zwrócono') || d.werdykt.includes('Odmowa') ? '#C00000' : '#ED7D31'};color:#fff;padding:9px 14px;border-radius:10px;font-weight:700;margin-bottom:10px">WERDYKT: ${e(d.werdykt)}</div>` : ''}
 ${d.uwagiOg ? `<div style="background:#fff;border:1px solid #d7dce5;border-left:4px solid #1F3864;border-radius:10px;padding:10px 14px;margin-bottom:10px;font-size:14px"><b>Uwagi ogólne / podsumowanie:</b><br>${e(d.uwagiOg).replace(/\n/g, '<br>')}</div>` : ''}
 <div class="stats" id="stats"></div>
 <div class="bar" id="chips"></div>
