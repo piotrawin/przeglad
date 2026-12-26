@@ -409,16 +409,23 @@ function pickPdfImportOpts(files) {
   });
 }
 
-// ====================================================================== okno INFO V7
+// ====================================================================== okno INFO V8
 if ($('#bInfo')) {
   $('#bInfo').onclick = () => {
-    dlg(`<h3>Przegląd instalacji – wersja V7</h3>
-      <p class="muted small"><b>Zalecany szablon Excel:</b> <code>Raport przeglądu instalacji elektrycznych_V3.xlsm</code> (zakładka ROZDZIELNICE + 4 tryby).</p>
+    dlg(`<h3>Przegląd instalacji – wersja V8</h3>
+      <p class="muted small"><b>Zalecany szablon Excel:</b> <code>Raport przeglądu instalacji elektrycznych_V4.xlsm</code> (zakładka <b>KARTY ODBIORU</b> dla wszystkich 7 urządzeń + 4 tryby).</p>
       <ul class="info-list">
-        <li><b>Nowość V7 – Checklista odbioru rozdzielnicy elektrycznej (PN-EN 61439 + PN-HD 60364):</b> w trybie <i>Odbiór końcowy instalacji</i> po wybraniu elementu <i>Rozdzielnica elektryczna</i> pojawia się 24-punktowa karta kontrolna w 4 kategoriach (Dokumentacja, Obudowa/montaż, Aparatura/oprzewodowanie, Ochrona/bezpieczeństwo) ze stanami <b>Spełnione / Niespełnione / N/D</b>.</li>
-        <li><b>Sprytne funkcje terenowe dla rozdzielnic:</b> 1-klikowe <b>„Sekcja OK”</b>, automatyczne wyliczanie wyniku rozdzielnicy, wielokrotne zdjęcia dokumentujące rozdzielnicę (z podpisami i rysowaniem strzałek), zdjęcia/wagi/opisy przy każdym punkcie <b>NOK</b>, sekcja <b>„+ Inna uwaga spoza listy”</b> oraz <b>klonowanie szablonu rozdzielnicy („Powiel…”)</b> dla powtarzalnych rozdzielnic piętrowych.</li>
-        <li><b>Osobny mini-raport PDF dla każdej rozdzielnicy + eksport do Excela V3:</b> w raporcie odbiorowym lub jako osobny plik PDF generuje się pełna <b>Karta odbioru rozdzielnicy</b> (wszystkie 24 punkty + galeria zdjęć), a paczka ZIP zawiera dedykowane tabele dla zakładki <code>ROZDZIELNICE</code> w Excelu V3.</li>
-        <li><b>Wszystko z V6 w pakiecie:</b> wygląd Swiss Pro + Dark CAD z adaptacyjnym logo SAMPEL, 3 układy (Auto / A Kciuk / B Split-View / C Teren), obracanie rzutów/PDF o 90° (↺/↻), pełna kopia zapasowa ZIP, atomowy cache offline i Redaktor AI.</li>
+        <li><b>Nowość V8 – Przełącznik „Sprawdzenie wg normy” przy 7 kluczowych urządzeniach:</b> w trybie <i>Odbiór końcowy instalacji</i> po wybraniu urządzenia pojawia się opcjonalny checkbox (domyślnie odznaczony – szybki wpis bez przewijania). Dopiero zaznaczenie rozwija pełną checklistę i generuje osobną <b>Kartę odbioru</b> w PDF oraz Excelu V4. Odznaczenie nie kasuje zapisanych punktów.</li>
+        <li><b>Nowość V8 – 7 kompletnych checklist normowych (łącznie 103 punkty):</b>
+          Rozdzielnica elektryczna (<i>PN-EN 61439</i> · 24 pkt),
+          Centrala SSP (<i>PN-EN 54 / CNBOP</i> · 16 pkt),
+          Szafa DSO (<i>PN-EN 54-16/-24 / CNBOP</i> · 15 pkt),
+          Szafa monitoringu opraw AW (<i>PN-EN 1838 / 50172 / 62034 / CNBOP</i> · 12 pkt),
+          Szafa RACK (<i>PN-EN 50173 / 50174-2 / 50310</i> · 14 pkt),
+          Wyłącznik PWP (<i>MSWiA ppoż. / N SEP-E-005</i> · 10 pkt),
+          Szafa oddymiania grawitacyjnego (<i>PN-EN 12101-10 / CNBOP</i> · 12 pkt).</li>
+        <li><b>Zmiany z V7 (wspólne dla wszystkich 7 kart):</b> 1-klikowe <b>„Sekcja OK”</b>, automatyczny werdykt, wielokrotne zdjęcia dokumentujące urządzenie (z podpisami i rysowaniem), zdjęcia/wagi przy <b>NOK</b>, sekcja <b>„+ Inna uwaga spoza listy”</b>, <b>„Powiel…”</b> (kopiowanie szablonu N/D) oraz 1-klikowy osobny PDF z kartami odbioru.</li>
+        <li><b>Zmiany z V6:</b> wygląd Swiss Pro + Dark CAD z adaptacyjnym logo SAMPEL, 3 układy (Auto / A Kciuk / B Split-View / C Teren), obracanie rzutów/PDF o 90° (↺/↻), pełna kopia zapasowa ZIP, atomowy cache offline i Redaktor AI.</li>
       </ul>
       <div class="row" style="margin-top:14px"><button class="pri grow" id="dClose">Zamknij</button></div>`);
     $('#dClose').onclick = dlgClose;

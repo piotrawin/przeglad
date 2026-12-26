@@ -42,11 +42,11 @@ async function makeHtml() {
         if (isRd) {
           const st = rdStats(it);
           lines.push(['Checklista PN-EN 61439', `Spełnione: ${st.ok}/${st.total} · Niespełnione/uwagi: ${st.totalNok} · N/D: ${st.nd}`]);
-          const rd = ensureRd(it);
+          const rd = ensureRd(it), tpl = hasRdTemplate(it, typ) || RD_TEMPLATES[0];
           const noks = [];
-          for (const p of RD_ALL_ITEMS) { const v = rd.pkt[p.id]; if (v && v.s === 'nok') noks.push(`${p.id} [${v.waga || p.waga}]: ${v.opis || p.t}`); }
+          for (const p of tpl.allItems) { const v = rd.pkt[p.id]; if (v && v.s === 'nok') noks.push(`${p.id} [${v.waga || p.waga}]: ${v.opis || p.t}`); }
           rd.extra.forEach((ex, idx) => noks.push(`X${idx + 1} [${ex.waga || 'Istotna'}]: ${ex.opis || ''}`));
-          if (noks.length) lines.push(['Punkty niespełnione', noks.join('\n')]);
+          if (noks.length) lines.push(['Punkty niespełnione (' + tpl.norm + ')', noks.join('\n')]);
         }
         if (resOf(it, typ) !== 'Odebrano' && it.kat) lines.push(['Waga uwagi', it.kat]);
         lines.push(['Uwagi / ustalenia', it.opis || (resOf(it, typ) === 'Odebrano' ? 'Odebrano bez uwag' : '—')]);

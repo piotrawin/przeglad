@@ -240,9 +240,16 @@ async function importFullBackup(file) {
       for (const it of pItems) {
         const nf = it.f ? JSON.parse(JSON.stringify(it.f)) : undefined;
         if (nf && nf.rd) {
-          if (nf.rd.pkt) for (const k of Object.keys(nf.rd.pkt)) {
-            if (nf.rd.pkt[k].photo) nf.rd.pkt[k].photo = await loadBlob(nf.rd.pkt[k].photo);
-            if (nf.rd.pkt[k].photoOrig) nf.rd.pkt[k].photoOrig = await loadBlob(nf.rd.pkt[k].photoOrig);
+          const remapPkt = async obj => {
+            if (!obj || typeof obj !== 'object') return;
+            for (const k of Object.keys(obj)) {
+              if (obj[k] && obj[k].photo) obj[k].photo = await loadBlob(obj[k].photo);
+              if (obj[k] && obj[k].photoOrig) obj[k].photoOrig = await loadBlob(obj[k].photoOrig);
+            }
+          };
+          await remapPkt(nf.rd.pkt);
+          if (nf.rd.byTpl && typeof nf.rd.byTpl === 'object') {
+            for (const tk of Object.keys(nf.rd.byTpl)) await remapPkt(nf.rd.byTpl[tk]);
           }
           if (Array.isArray(nf.rd.extra)) for (const ex of nf.rd.extra) {
             if (ex.photo) ex.photo = await loadBlob(ex.photo);

@@ -6,10 +6,16 @@ const ZAN_RES = [['Odebrano', '#2E7D32'], ['Odebrano z uwagami', '#ED7D31'], ['N
 const ODB_RES = [['Odebrano', '#2E7D32'], ['Odebrano z uwagami', '#ED7D31'], ['Nie odebrano', '#C00000']];
 const ODB_WERDYKTY = ['Odebrano bez uwag', 'Odebrano warunkowo (z uwagami)', 'Odmowa odbioru – do usunięcia wad i ponownego zgłoszenia'];
 const ODB_EL = [
-  'Rozdzielnica elektryczna', 'Oświetlenie podstawowe', 'Oświetlenie awaryjne i ewakuacyjne', 'Oświetlenie zewnętrzne / terenu',
+  'Rozdzielnica elektryczna',
+  'Centrala SSP',
+  'Szafa DSO',
+  'Szafa monitoringu opraw AW',
+  'Szafa RACK',
+  'Wyłącznik PWP',
+  'Szafa oddymiania grawitacyjnego',
+  'Oświetlenie podstawowe', 'Oświetlenie awaryjne i ewakuacyjne', 'Oświetlenie zewnętrzne / terenu',
   'Gniazda i łączniki', 'Zasilanie urządzeń / instalacja siłowa', 'WLZ i linie zasilające', 'Trasy kablowe',
-  'Instalacja odgromowa', 'Uziemienia i połączenia wyrównawcze', 'Wyłącznik ppoż. PWP / zasilanie ppoż.',
-  'Przepusty i uszczelnienia ppoż.', 'Szafa RACK / okablowanie LAN / światłowody', 'Instalacja SSP / DSO / oddymianie',
+  'Instalacja odgromowa', 'Uziemienia i połączenia wyrównawcze', 'Przepusty i uszczelnienia ppoż.',
   'CCTV / KD / SSWiN / BMS', 'Instalacja fotowoltaiczna (PV) / EV', 'Oznakowanie, opisy i schematy',
   'Dokumentacja powykonawcza i protokoły pomiarów', 'Inne'
 ];
@@ -180,7 +186,7 @@ function syncOdbKatBox(it) {
 }
 function renderAlt(it) {
   const box = $('#shAlt'); const alt = isAlt();
-  const anchor = P.type === 'pomiary' ? ($('#shMediaRow') || $('#shPhoto')) : $('#shKatBox'); if (box.nextElementSibling !== anchor) anchor.parentNode.insertBefore(box, anchor);
+  const anchor = P.type === 'pomiary' ? ($('#shMediaRow') || $('#shPhoto')) : ($('#rdBox') || $('#shKatBox')); if (box.nextElementSibling !== anchor) anchor.parentNode.insertBefore(box, anchor);
   box.hidden = !alt;
   $('#shKatBox').hidden = alt;
   $('#shLibBox').hidden = alt;

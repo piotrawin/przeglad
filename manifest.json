@@ -1,7 +1,7 @@
 {
-  "name": "Przegląd instalacji V7",
-  "short_name": "Przegląd V7",
-  "description": "Przeglądy instalacji, odbiór końcowy z 24-punktową kartą rozdzielnic PN-EN 61439, weryfikacja PDF, pomiary, raporty PDF/HTML i Excel V3 (V7).",
+  "name": "Przegląd instalacji V8",
+  "short_name": "Przegląd V8",
+  "description": "Przeglądy instalacji, odbiór końcowy z 7 kartami normowymi (rozdzielnica, SSP, DSO, AW, RACK, PWP, oddymianie), weryfikacja PDF, pomiary, raporty PDF/HTML i Excel V4 (V8).",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

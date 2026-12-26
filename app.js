@@ -1542,7 +1542,7 @@ async function exportZip(szablon) {
       jsonPlans.push({ id: pl.id, nazwa: pl.name, plik: fn, plik_prev: prevFn || undefined, w: pl.w, h: pl.h });
     }
     const itRows = [['uid', 'nr', 'rzut', 'x', 'y', 'instalacja', 'kategoria', 'opis', 'zdjecie', 'zdjecie2', 'status', 'data_weryf', 'notatka', 'zdjecie_po', 'pochodzenie', 'pola']];
-    const rdRows = [['uid', 'nr', 'oznaczenie', 'rzut', 'wynik', 'ok_cnt', 'nok_cnt', 'nd_cnt', 'uwagi_og']];
+    const rdRows = [['uid', 'nr', 'oznaczenie', 'rzut', 'wynik', 'ok_cnt', 'nok_cnt', 'nd_cnt', 'uwagi_og', 'typ_karty', 'norma', 'tot_pkt']];
     const rdPktRows = [['rd_uid', 'kod', 'sekcja', 'punkt', 'status', 'waga', 'uwaga', 'zdjecie']];
     const rdFotoRows = [['rd_uid', 'nr', 'podpis', 'zdjecie']];
     const addPh = async (id, base, ext) => { if (!id) return ''; const b = await getBlob(id); if (!b) return ''; const fn = uniqFile(base, ext); zip.file(fn, b); return fn; };
@@ -1558,10 +1558,10 @@ async function exportZip(szablon) {
       const katOut = isDoc() ? ((it.f && it.f.klasyf) || it.kat || '') : it.kat;
       let polaExp = it.f ? JSON.parse(JSON.stringify(it.f)) : null;
       if (typeof isRdItem === 'function' && isRdItem(it) && polaExp && polaExp.rd) {
-        const rd = polaExp.rd, rSt = rdStats(it);
+        const rd = polaExp.rd, rSt = rdStats(it), tpl = hasRdTemplate(it);
         const plObj = PLANS.find(p => p.id === it.planId);
         const ozn = (rd.ozn || ('#' + num(it.nr, 0))).trim();
-        rdRows.push([eu, it.nr, ozn, plObj ? plObj.name : '', resOf(it) || rSt.verdict || '', rSt.ok, rSt.totalNok, rSt.nd, it.opis || '']);
+        rdRows.push([eu, it.nr, ozn, plObj ? plObj.name : '', resOf(it) || rSt.verdict || '', rSt.ok, rSt.totalNok, rSt.nd, it.opis || '', tpl ? tpl.cardTitle : 'KARTA ODBIORU ROZDZIELNICY ELEKTRYCZNEJ', tpl ? tpl.norm : 'PN-EN 61439 / PN-HD 60364', rSt.total]);
         let fIdx = 0;
         if (Array.isArray(rd.photos)) {
           for (const ph of rd.photos) {
@@ -1571,14 +1571,15 @@ async function exportZip(szablon) {
             if (fn) rdFotoRows.push([eu, fIdx, ph.caption || ('Zdjęcie ' + fIdx), fn]);
           }
         }
-        if (rd.pkt && typeof rd.pkt === 'object') {
-          for (const p of RD_ALL_ITEMS) {
+        if (rd.pkt && typeof rd.pkt === 'object' && tpl) {
+          for (const p of tpl.allItems) {
             const v = rd.pkt[p.id] || {};
             const fn = v.photo ? await addPh(v.photo, 'rozdzielnice/RD' + pad(it.nr) + '_' + p.id, '.jpg') : '';
             if (rd.pkt[p.id]) { rd.pkt[p.id].photo = fn; delete rd.pkt[p.id].photoOrig; }
             rdPktRows.push([eu, p.id, p.secTitle, p.t, rdStatusLabel(v.s || ''), v.s === 'nok' ? (v.waga || p.waga) : '', v.s === 'nok' ? (v.opis || '') : '', fn]);
           }
         }
+        delete rd.byTpl;
         if (Array.isArray(rd.extra)) {
           let eIdx = 0;
           for (const ex of rd.extra) {
@@ -1588,6 +1589,8 @@ async function exportZip(szablon) {
             rdPktRows.push([eu, 'X' + eIdx, 'Uwagi spoza listy', 'Uwaga dodatkowa #' + eIdx, 'Niespełnione', ex.waga || 'Istotna', ex.opis || '', fn]);
           }
         }
+      } else if (polaExp && polaExp.rd) {
+        delete polaExp.rd;
       }
       // dla uwagi.tsv w trybie odbior zapisujemy lekkie pola (element, wynik, oznaczenie) bez wielkiego obiektu rd
       const polaTsv = polaExp ? (polaExp.rd ? { element: polaExp.element, wynik: polaExp.wynik, oznaczenie: polaExp.rd.ozn || '' } : polaExp) : null;
@@ -1620,7 +1623,7 @@ async function exportZip(szablon) {
     if (szablon) await offerFile(blob, name, 'application/zip',
       `<b>${esc(name)}</b><br><span class="muted">Szablon: ${PLANS.length} arkuszy/rzutów, bez uwag</span><br><span class="muted small">Zapisz na iCloud Drive / Dysku Google. Na innym urządzeniu: „Importuj paczkę” → powstanie nowy projekt z gotowymi arkuszami.</span>`, null);
     else await offerFile(blob, name, 'application/zip',
-      `<b>${esc(name)}</b><br><span class="muted">${isVer() ? 'Weryfikacja ' + esc(rewTxt(P.rew)) + ' · ' : ''}${ITEMS.length} ${esc(mode().items)} · ${PLANS.length} ${isDoc() ? 'arkuszy' : 'rzutów'}${rdRows.length > 1 ? ' · ' + (rdRows.length - 1) + ' rozdzielnic' : ''}</span><span class="muted small">${ALT_OTHER.includes(P.type) ? '' : warn}</span><br><span class="muted small">${(P.type === 'pomiary' || P.type === 'wizja') ? 'Kopia zapasowa / przeniesienie na inne urządzenie („Importuj”). Raport tego rodzaju robisz w aplikacji: Eksport → Raport PDF.' : 'Możesz zaimportować tę paczkę w aplikacji V7 (na innym urządzeniu) albo w Excelu V3: START → „Wczytaj paczkę z aplikacji (ZIP)”.'}</span>`,
+      `<b>${esc(name)}</b><br><span class="muted">${isVer() ? 'Weryfikacja ' + esc(rewTxt(P.rew)) + ' · ' : ''}${ITEMS.length} ${esc(mode().items)} · ${PLANS.length} ${isDoc() ? 'arkuszy' : 'rzutów'}${rdRows.length > 1 ? ' · ' + (rdRows.length - 1) + ' kart normowych' : ''}</span><span class="muted small">${ALT_OTHER.includes(P.type) ? '' : warn}</span><br><span class="muted small">${(P.type === 'pomiary' || P.type === 'wizja') ? 'Kopia zapasowa / przeniesienie na inne urządzenie („Importuj”). Raport tego rodzaju robisz w aplikacji: Eksport → Raport PDF.' : 'Możesz zaimportować tę paczkę w aplikacji V8 (na innym urządzeniu) albo w Excelu V4: START → „Wczytaj paczkę z aplikacji (ZIP)”.'}</span>`,
       async () => { proj.lastExport = Date.now(); await put('projects', proj); });
   } catch (err) { dlgClose(); await info('Eksport nie powiódł się', err.message); }
 }
