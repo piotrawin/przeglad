@@ -1480,7 +1480,7 @@ async function exportZip(szablon) {
     if (szablon) await offerFile(blob, name, 'application/zip',
       `<b>${esc(name)}</b><br><span class="muted">Szablon: ${PLANS.length} arkuszy/rzutów, bez uwag</span><br><span class="muted small">Zapisz na iCloud Drive / Dysku Google. Na innym urządzeniu: „Importuj paczkę” → powstanie nowy projekt z gotowymi arkuszami.</span>`, null);
     else await offerFile(blob, name, 'application/zip',
-      `<b>${esc(name)}</b><br><span class="muted">${isVer() ? 'Weryfikacja ' + esc(rewTxt(P.rew)) + ' · ' : ''}${ITEMS.length} ${esc(mode().items)} · ${PLANS.length} ${isDoc() ? 'arkuszy' : 'rzutów'}</span><span class="muted small">${ALT_OTHER.includes(P.type) ? '' : warn}</span><br><span class="muted small">${ALT_OTHER.includes(P.type) ? 'Kopia zapasowa / przeniesienie na inne urządzenie („Importuj”). Raport tego rodzaju robisz w aplikacji: Eksport → Raport PDF.' : 'Możesz zaimportować tę paczkę na komputerze w aplikacji V6 (do edycji uwag i wydruku PDF/HTML) albo w Excelu: START → „Wczytaj paczkę z aplikacji (ZIP)”.'}</span>`,
+      `<b>${esc(name)}</b><br><span class="muted">${isVer() ? 'Weryfikacja ' + esc(rewTxt(P.rew)) + ' · ' : ''}${ITEMS.length} ${esc(mode().items)} · ${PLANS.length} ${isDoc() ? 'arkuszy' : 'rzutów'}</span><span class="muted small">${ALT_OTHER.includes(P.type) ? '' : warn}</span><br><span class="muted small">${(P.type === 'pomiary' || P.type === 'wizja') ? 'Kopia zapasowa / przeniesienie na inne urządzenie („Importuj”). Raport tego rodzaju robisz w aplikacji: Eksport → Raport PDF.' : 'Możesz zaimportować tę paczkę na komputerze w aplikacji V6 (do edycji uwag i wydruku PDF/HTML) albo w Excelu V2: START → „Wczytaj paczkę z aplikacji (ZIP)”.'}</span>`,
       async () => { proj.lastExport = Date.now(); await put('projects', proj); });
   } catch (err) { dlgClose(); await info('Eksport nie powiódł się', err.message); }
 }
@@ -1636,8 +1636,19 @@ window.addEventListener('DOMContentLoaded', async () => {
   applyLayout();
   await renderHome();
   if ('serviceWorker' in navigator) {
+    let hadCtrl = !!navigator.serviceWorker.controller;
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (hadCtrl && !reloaded) {
+        const busy = ($('#sheet') && $('#sheet').classList.contains('on')) || ($('#dlg') && $('#dlg').classList.contains('on'));
+        if (!busy) { reloaded = true; location.reload(); }
+        else toast('Zainstalowano nową wersję – odśwież stronę po zakończeniu edycji', 5000);
+      }
+      hadCtrl = true;
+    });
     navigator.serviceWorker.register('sw.js').then(r => {
-      r.onupdatefound = () => { const w = r.installing; if (w) w.onstatechange = () => { if (w.state === 'installed' && navigator.serviceWorker.controller) toast('Dostępna nowa wersja aplikacji – zamknij i otwórz ją ponownie', 5000); }; };
+      r.update().catch(() => {});
+      r.onupdatefound = () => { const w = r.installing; if (w) w.onstatechange = () => { if (w.state === 'installed' && navigator.serviceWorker.controller) toast('Aktualizacja aplikacji – odświeżam…', 2500); }; };
     }).catch(() => {});
   }
 });
