@@ -63,7 +63,10 @@
     <button class="mode-tile" data-quick="import"><svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>Import ZIP</button>
   </div>
 
+  <div id="localHead" class="sec-head" hidden><b>📱 Na tym urządzeniu</b></div>
+  <div id="folderBar" class="folder-bar"></div>
   <div id="projList" class="proj-grid"></div>
+  <div id="cloudSection" hidden></div>
   <p class="muted small" style="margin-top:16px">Dane są zapisane tylko na tym urządzeniu. Ustawienia, bibliotekę, przełącznik układu (A/B/C) oraz kopię zapasową całości znajdziesz pod ikoną <b>⚙️</b>.</p>
 </div></section>
 
@@ -225,6 +228,23 @@
   </div>
 
   <div class="card">
+    <b>☁️ Dysk Google – synchronizacja (raporty globalne)</b>
+    <p class="muted small" style="margin:4px 0 8px">Wklej adres Web App (<code>/exec</code>) oraz tajny token z Twojego skryptu Google Apps Script (<code>GoogleDriveSync_Code.gs</code>), aby mieć wspólną listę raportów na iPhonie, iPadzie i PC.</p>
+    <label for="sCloudUrl">Adres URL skryptu (Web App /exec)</label>
+    <input id="sCloudUrl" type="url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off">
+    <label for="sCloudTok">Tajny token (SECRET_TOKEN)</label>
+    <input id="sCloudTok" type="password" placeholder="Twoje hasło z pliku Code.gs" autocomplete="off">
+    <label class="row" style="gap:8px;margin-top:10px;font-weight:500;cursor:pointer"><input type="checkbox" id="sCloudAuto" style="width:18px;height:18px;margin:0"> Automatycznie odświeżaj listę z Dysku przy uruchomieniu</label>
+    <div class="row" style="margin-top:10px">
+      <button id="bCloudSave" class="pri grow sm">Zapisz i testuj</button>
+      <button id="bCloudMirrorSet" class="soft sm">🧹 Dopasuj 1:1</button>
+      <button id="bCloudSyncLib" class="soft sm">📚 Biblioteka</button>
+      <button id="bCloudHelp" class="soft sm">Instrukcja</button>
+    </div>
+    <p class="muted small" id="cloudStat" style="margin:8px 0 0"></p>
+  </div>
+
+  <div class="card">
     <b>Inspektor, biblioteka i Redaktor AI</b>
     <div class="row" style="margin-top:10px"><button id="bInsp" class="grow soft">Dane inspektora i logo (do PDF)</button></div>
     <div class="row" style="margin-top:8px"><button id="bAiSet" class="grow soft">Redaktor AI – klucz API (opcjonalny)</button></div>
@@ -233,7 +253,7 @@
 
   <div class="card">
     <b>Kopia zapasowa całej aplikacji</b>
-    <p class="muted small" style="margin:4px 0 10px">Wszystkie projekty, rzuty, zdjęcia, biblioteka, dane inspektora i logo w jednym pliku ZIP (bez kluczy API).</p>
+    <p class="muted small" style="margin:4px 0 10px">Wszystkie projekty, katalogi, rzuty, zdjęcia, biblioteka, dane inspektora i logo w jednym pliku ZIP (bez kluczy API i tokenu chmury).</p>
     <div class="row">
       <button id="bBackupAll" class="grow pri sm">Kopia zapasowa całości (ZIP)</button>
       <button id="bRestoreAll" class="grow soft sm">Przywróć kopię całości</button>
@@ -242,16 +262,28 @@
   </div>
 
   <div class="card">
-    <b>Zdjęcia, pinezki i lista instalacji</b>
+    <b>Zdjęcia, pinezki i zachowanie w terenie</b>
     <label for="sPx">Zmniejszanie zdjęć – dłuższy bok [px]</label>
     <input id="sPx" type="number" inputmode="numeric" min="800" max="4000" step="100">
     <label for="sPin">Rozmiar pinezek na rzucie</label>
     <select id="sPin"><option value="22">małe</option><option value="30">normalne</option><option value="40">duże</option></select>
-    <label for="sInst">Rodzaje instalacji (jeden w wierszu)</label>
-    <textarea id="sInst" style="min-height:140px"></textarea>
+    <label for="sDefKat">Domyślna kategoria nowej usterki</label>
+    <select id="sDefKat"><option value="">brak (wybieram ręcznie)</option><option value="Istotna">Istotna</option><option value="Drobna">Drobna</option><option value="Krytyczna">Krytyczna</option></select>
+    <label for="sDefNorm">Odbiór końcowy – „Sprawdzenie wg normy”</label>
+    <select id="sDefNorm"><option value="off">domyślnie odznaczone (szybki wpis)</option><option value="on">domyślnie zaznaczone (od razu pełna checklista)</option></select>
+    <label class="row" style="gap:8px;margin-top:12px;font-weight:500;cursor:pointer"><input type="checkbox" id="sAutoCam" style="width:18px;height:18px;margin:0"> Auto-otwieranie aparatu po postawieniu pinezki (szybki obchód)</label>
+    <div class="row" style="margin-top:10px">
+      <button id="bSaveParams" class="pri grow">Zapisz parametry</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <b>Lista rodzajów instalacji</b>
+    <p class="muted small" style="margin:4px 0 6px">Jeden rodzaj instalacji w wierszu – pojawia się na liście wyboru przy każdej usterce i pozycji odbiorowej.</p>
+    <textarea id="sInst" style="min-height:150px"></textarea>
     <div class="row" style="margin-top:10px">
       <button class="grow sm soft" id="bInstDef">Przywróć domyślne</button>
-      <button id="bSaveSet" class="pri grow">Zapisz parametry</button>
+      <button id="bSaveInst" class="pri grow">Zapisz listę</button>
     </div>
   </div>
 </div></section>
@@ -286,6 +318,7 @@
   </div>
 
   <div id="shMainPane">
+    <button type="button" class="dup-prev" id="shDupPrev" hidden></button>
     <!-- Kompaktowy wiersz foto + przyciski obok -->
     <div class="media-row" id="shMediaRow">
       <div class="photo" id="shPhoto">brak zdjęcia</div>
@@ -336,7 +369,10 @@
     <div class="row" style="margin-top:8px"><button class="grow sm soft" id="shShow">Pokaż na rzucie</button><button class="grow sm soft" id="shMove">Przesuń / postaw pinezkę</button></div>
   </div>
 
-  <div class="row" style="margin-top:22px"><button class="dang grow sm" id="shDel">Usuń pozycję</button></div>
+  <div class="row" style="margin-top:22px;gap:8px">
+    <button class="soft grow sm" id="shDupNew">📋 Powiel jako nową</button>
+    <button class="dang grow sm" id="shDel">Usuń pozycję</button>
+  </div>
 </div></div>
 
 <div class="dlg" id="dlg"><div class="in" id="dlgIn"></div></div>
@@ -369,5 +405,6 @@
 <script src="dok.js"></script>
 <script src="raport.js"></script>
 <script src="html.js"></script>
+<script src="sync.js"></script>
 </body>
 </html>

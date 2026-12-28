@@ -415,8 +415,11 @@ if ($('#bInfo')) {
     dlg(`<h3>Przegląd instalacji – wersja V8</h3>
       <p class="muted small"><b>Zalecany szablon Excel:</b> <code>Raport przeglądu instalacji elektrycznych_V4.xlsm</code> (zakładka <b>KARTY ODBIORU</b> dla wszystkich 7 urządzeń + 4 tryby).</p>
       <ul class="info-list">
-        <li><b>Nowość V8 – Przełącznik „Sprawdzenie wg normy” przy 7 kluczowych urządzeniach:</b> w trybie <i>Odbiór końcowy instalacji</i> po wybraniu urządzenia pojawia się opcjonalny checkbox (domyślnie odznaczony – szybki wpis bez przewijania). Dopiero zaznaczenie rozwija pełną checklistę i generuje osobną <b>Kartę odbioru</b> w PDF oraz Excelu V4. Odznaczenie nie kasuje zapisanych punktów.</li>
-        <li><b>Nowość V8 – 7 kompletnych checklist normowych (łącznie 103 punkty):</b>
+        <li><b>Nowość V8 – Synchronizacja z Dyskiem Google (identyczna hierarchia podfolderów + 1 klik „Wyślij zmiany” + „Dopasuj 1:1”):</b> prywatny skrypt <code>GoogleDriveSync_Code.gs</code> tworzy na Dysku Google fizyczne podfoldery odpowiadające katalogom z aplikacji, odczytuje podfoldery utworzone na PC i automatycznie <b>pomija foldery archiwum (<code>xARCHIWUM</code>, <code>_ARCHIWUM</code>, <code>_…</code>)</b>. Przycisk <b>🧹 Dopasuj 1:1</b> bezpiecznie usuwa z telefonu raporty zarchiwizowane na PC (zwalniając pamięć) i pobiera nowe, jednocześnie chroniąc świeże, niewysłane raporty z budowy.</li>
+        <li><b>Nowość V8 – Katalogi na ekranie głównym:</b> segreguj przeglądy w katalogach (np. wg inwestycji/budowy lub „Archiwum”), twórz/zmieniaj nazwy/usuwaj katalogi bez utraty raportów i przenoś projekty przez menu <b>⋯ → Przenieś do katalogu</b>. Katalogi zapisują się w kopii zapasowej ZIP i w chmurze.</li>
+        <li><b>Nowość V8 – Rozdzielone i rozszerzone Ustawienia ⚙️ + szybki obchód:</b> osobna sekcja <i>Zdjęcia, pinezki i zachowanie w terenie</i> (w tym <b>auto-otwieranie aparatu po postawieniu pinezki</b>, <b>1-klikowe „Powiel z poprzedniej / Powiel jako nową”</b> dla powtarzalnych usterek, domyślna kategoria nowej usterki oraz domyślny stan checkboxa „Sprawdzenie wg normy”), osobna sekcja <i>Lista rodzajów instalacji</i> oraz konfiguracja <i>Dysku Google</i>.</li>
+        <li><b>Nowość V8 – Spójna data raportu we wszystkich podpisach PDF:</b> data wpisana w „Dane raportu” jest automatycznie powielana na stronie tytułowej, w nagłówkach, w metryczkach kart urządzeń oraz nad wszystkimi liniami podpisów.</li>
+        <li><b>Nowość V8 – Przełącznik „Sprawdzenie wg normy” przy 7 kluczowych urządzeniach (103 punkty):</b>
           Rozdzielnica elektryczna (<i>PN-EN 61439</i> · 24 pkt),
           Centrala SSP (<i>PN-EN 54 / CNBOP</i> · 16 pkt),
           Szafa DSO (<i>PN-EN 54-16/-24 / CNBOP</i> · 15 pkt),
@@ -424,8 +427,7 @@ if ($('#bInfo')) {
           Szafa RACK (<i>PN-EN 50173 / 50174-2 / 50310</i> · 14 pkt),
           Wyłącznik PWP (<i>MSWiA ppoż. / N SEP-E-005</i> · 10 pkt),
           Szafa oddymiania grawitacyjnego (<i>PN-EN 12101-10 / CNBOP</i> · 12 pkt).</li>
-        <li><b>Zmiany z V7 (wspólne dla wszystkich 7 kart):</b> 1-klikowe <b>„Sekcja OK”</b>, automatyczny werdykt, wielokrotne zdjęcia dokumentujące urządzenie (z podpisami i rysowaniem), zdjęcia/wagi przy <b>NOK</b>, sekcja <b>„+ Inna uwaga spoza listy”</b>, <b>„Powiel…”</b> (kopiowanie szablonu N/D) oraz 1-klikowy osobny PDF z kartami odbioru.</li>
-        <li><b>Zmiany z V6:</b> wygląd Swiss Pro + Dark CAD z adaptacyjnym logo SAMPEL, 3 układy (Auto / A Kciuk / B Split-View / C Teren), obracanie rzutów/PDF o 90° (↺/↻), pełna kopia zapasowa ZIP, atomowy cache offline i Redaktor AI.</li>
+        <li><b>Zmiany z V7 i V6:</b> „Sekcja OK”, auto-werdykt, wielokrotne zdjęcia + rysowanie, „Powiel…”, 1-klikowy osobny PDF kart, wygląd Swiss Pro + Dark CAD z logo SAMPEL, 3 układy (A/B/C), obracanie PDF/rzutów 90°, kopia zapasowa ZIP i Redaktor AI.</li>
       </ul>
       <div class="row" style="margin-top:14px"><button class="pri grow" id="dClose">Zamknij</button></div>`);
     $('#dClose').onclick = dlgClose;

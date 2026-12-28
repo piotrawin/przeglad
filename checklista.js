@@ -370,7 +370,7 @@ function hasRdTemplate(it, typ = P && P.type) {
 
 function isRdEnabled(it) {
   const rd = it && it.f && it.f.rd;
-  if (!rd || typeof rd !== 'object') return false;
+  if (!rd || typeof rd !== 'object') return !!(typeof SET !== 'undefined' && SET.defNorm === 'on');
   if (typeof rd.enabled === 'boolean') return rd.enabled;
   return true; // kompatybilność wsteczna z pozycjami V7 bez flagi enabled
 }

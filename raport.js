@@ -74,10 +74,14 @@ async function exportMenu() {
   if (rdList.length) {
     opts.push(['rdpdf', `Osobny raport: Karty odbioru urządzeń PDF (${rdList.length})`, 'tylko mini-raporty sprawdzenia wg normy (rozdzielnice, SSP, DSO, AW, RACK, PWP, oddymianie + zdjęcia) jako osobny PDF']);
   }
+  if (typeof cloudConfigured === 'function' && cloudConfigured()) {
+    opts.push(['cloud', '☁️ Wyślij na Dysk Google (chmura)', 'zapisz aktualną paczkę tego raportu w Twoim folderze na Dysku Google (widoczna na wszystkich urządzeniach)']);
+  }
   opts.push(['zip', 'Paczka ZIP', (P.type === 'pomiary' || P.type === 'wizja') ? 'kopia zapasowa / przeniesienie na inne urządzenie' : 'do Excela V4 (w tym zakładka KARTY ODBIORU) lub przeniesienia na inne urządzenie']);
   const a = await choose('Eksport', P.name, opts);
   if (a === 'pdf') pdfDialog();
   else if (a === 'rdpdf') makeSwitchboardsPdf(rdList);
+  else if (a === 'cloud') cloudUploadProject(P.id, false);
   else if (a === 'zip') exportZip(false);
 }
 function pdfDialog() {
@@ -250,7 +254,7 @@ async function makePdf(o) {
       }
       if (typ === 'pomiary') { const neg = c['Negatywny'] || 0; R.para(neg ? 'Wynik negatywny: ' + neg + ' – szczegóły w zestawieniu.' : (c['Pozytywny'] ? 'Wszystkie ocenione pomiary z wynikiem pozytywnym.' : ''), MG, y, R.cw, { s: 10, b: true, c: neg ? '#C00000' : '#2E7D32' }); }
       const sy = R.bottom - 62, sig = (sx, w, lab, name) => { R.line(sx, sy + 34, sx + w, sy + 34, '#808080', 0.6); R.text(lab, sx, sy + 38, { s: 8.5, c: GRAY }); if (name) R.text(name, sx, sy + 48, { s: 9.5 }); };
-      R.text((D.dMiejsc ? D.dMiejsc + ', ' : '') + 'dnia ' + isoToPl(today()), MG, sy, { s: 9.5, c: '#404040' });
+      R.text((D.dMiejsc ? D.dMiejsc + ', ' : '') + 'dnia ' + dPrz, MG, sy, { s: 9.5, c: '#404040' });
       if (typ === 'zanikajace' || typ === 'odbior' || typ === 'pomiary') { const w = (R.cw - 40) / 2; sig(MG, w, 'Inspektor nadzoru (podpis)', D.dInspektor); sig(MG + w + 40, w, typ === 'pomiary' ? 'Wykonujący pomiary / kierownik robót (podpis)' : 'Kierownik robót / przedstawiciel wykonawcy (podpis)', D.dKierownik); }
       else sig(MG + R.cw - 230, 230, 'Inspektor nadzoru (podpis)', D.dInspektor);
     }
@@ -628,7 +632,7 @@ async function drawSwitchboardPages(R, emb, it, plName, D, asAnnex = false) {
   const metaH = 44;
   R.rect(MG, R.y, R.cw, metaH, { f: '#F7F9FC', st: LINE });
   R.text('Urządzenie: ' + rdTitle(it) + (D.dObiekt ? '   ·   Obiekt: ' + D.dObiekt : ''), MG + 8, R.y + 6, { s: 10, b: true, c: NAVY });
-  R.text('Lokalizacja / rzut: ' + plName(it) + '   ·   Pozycja nr ' + num(it.nr, 0) + '   ·   Data: ' + (D.dDataPrz || fmtPlDate(Date.now())), MG + 8, R.y + 19, { s: 8.8, c: '#404040' });
+  R.text('Lokalizacja / rzut: ' + plName(it) + '   ·   Pozycja nr ' + num(it.nr, 0) + '   ·   Data: ' + (D.dDataPrz || fmtPlDate(P.created)), MG + 8, R.y + 19, { s: 8.8, c: '#404040' });
   R.text(`Podsumowanie (${tpl.norm}): Spełnione: ${st.ok}/${st.total}   ·   Niespełnione / uwagi: ${st.totalNok}   ·   Nie dotyczy: ${st.nd}` + (st.unset ? `   ·   Nie sprawdzono: ${st.unset}` : ''), MG + 8, R.y + 31, { s: 8.6, b: true, c: st.totalNok ? '#C00000' : '#2E7D32' });
   const bw = Math.max(96, R.w(res, 9, true) + 18);
   R.rect(MG + R.cw - bw - 6, R.y + 6, bw, 18, { f: rCol });
@@ -758,7 +762,7 @@ async function makeSwitchboardsPdf(rdItems) {
     // podpisy na końcu ostatniej strony
     R.need(66);
     const sy = R.bottom - 58, sig = (sx, w, lab, name) => { R.line(sx, sy + 30, sx + w, sy + 30, '#808080', 0.6); R.text(lab, sx, sy + 34, { s: 8.5, c: GRAY }); if (name) R.text(name, sx, sy + 44, { s: 9 }); };
-    R.text((D.dMiejsc ? D.dMiejsc + ', ' : '') + 'dnia ' + isoToPl(today()), MG, sy, { s: 9, c: '#404040' });
+    R.text((D.dMiejsc ? D.dMiejsc + ', ' : '') + 'dnia ' + dPrz, MG, sy, { s: 9, c: '#404040' });
     const sw = (R.cw - 40) / 2;
     sig(MG, sw, 'Inspektor nadzoru (podpis)', D.dInspektor);
     sig(MG + sw + 40, sw, 'Kierownik robót / wykonawca (podpis)', D.dKierownik);

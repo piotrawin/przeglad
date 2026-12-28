@@ -1,5 +1,5 @@
 // Service worker V8 – atomowe cachowanie wersji (brak rozjazdu wersji plików przy słabym zasięgu)
-const VER = 'przeglad-v21';
+const VER = 'przeglad-v27';
 const FILES = [
   './',
   'index.html',
@@ -12,6 +12,7 @@ const FILES = [
   'dok.js',
   'raport.js',
   'html.js',
+  'sync.js',
   'manifest.json',
   'vendor/jszip.min.js',
   'vendor/pdf.min.js',

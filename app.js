@@ -151,6 +151,19 @@ function openSettings() {
   $('#sInst').value = SET.inst.join('\n');
   $('#sPx').value = SET.px;
   $('#sPin').value = String(SET.pin);
+  if ($('#sDefKat')) $('#sDefKat').value = SET.defKat || '';
+  if ($('#sDefNorm')) $('#sDefNorm').value = SET.defNorm === 'on' ? 'on' : 'off';
+  if ($('#sAutoCam')) $('#sAutoCam').checked = !!SET.autoCam;
+  if (typeof cloudCfg === 'function') {
+    const c = cloudCfg();
+    if ($('#sCloudUrl')) $('#sCloudUrl').value = c.url || '';
+    if ($('#sCloudTok')) $('#sCloudTok').value = c.token || '';
+    if ($('#sCloudAuto')) $('#sCloudAuto').checked = c.auto !== false;
+    if ($('#cloudStat')) {
+      $('#cloudStat').textContent = cloudConfigured() ? 'Skonfigurowano – kliknij „Zapisz i testuj”, aby sprawdzić połączenie.' : '';
+      $('#cloudStat').style.color = 'var(--mut)';
+    }
+  }
   $('#biblCnt').textContent = SET.bibl.length;
   applyTheme();
   applyLayout();
@@ -186,24 +199,25 @@ $('#title').onclick = async () => {
 async function quickStart(kind) {
   if ($('#homeFabMenu')) $('#homeFabMenu').hidden = true;
   if (kind === 'import') { $('#fZip').click(); return; }
+  const curFold = activeFolder && activeFolder !== '__none__' ? activeFolder : '';
   if (kind === 'usterki') {
     const name = await ask('Nowy przegląd', { msg: 'Nazwa, np. obiekt i data:', value: 'Przegląd ' + today() });
     if (!name) return;
-    const p = { id: uid(), name, type: 'usterki', created: Date.now(), updated: Date.now(), lastExport: 0 };
+    const p = { id: uid(), name, type: 'usterki', folderId: curFold, created: Date.now(), updated: Date.now(), lastExport: 0 };
     await put('projects', p); await askPersist(); openProject(p.id);
     return;
   }
   if (kind === 'dokumentacja') {
     const name = await ask('Weryfikacja dokumentacji projektowej', { msg: 'Nazwa projektu / obiektu:', value: 'Weryfikacja projektu ' + today() });
     if (!name) return;
-    const p = { id: uid(), name, type: 'dokumentacja', created: Date.now(), updated: Date.now(), lastExport: 0, dane: {} };
+    const p = { id: uid(), name, type: 'dokumentacja', folderId: curFold, created: Date.now(), updated: Date.now(), lastExport: 0, dane: {} };
     await put('projects', p); await askPersist(); openProject(p.id);
     return;
   }
   if (ALT_OTHER.includes(kind)) {
     const name = await ask(MODES[kind].nazwa, { msg: 'Nazwa, np. obiekt i data:', value: { odbior: 'Odbiór końcowy', zanikajace: 'Roboty zanikające', pomiary: 'Pomiary', wizja: 'Wizja lokalna' }[kind] + ' ' + today() });
     if (!name) return;
-    const p = { id: uid(), name, type: kind, created: Date.now(), updated: Date.now(), lastExport: 0, dane: {} };
+    const p = { id: uid(), name, type: kind, folderId: curFold, created: Date.now(), updated: Date.now(), lastExport: 0, dane: {} };
     await put('projects', p); await askPersist(); openProject(p.id);
   }
 }
@@ -232,11 +246,114 @@ const PROJ_STRIPE = {
   wizja: '#D97706'
 };
 
+let activeFolder = ''; // '' = wszystkie, '__none__' = bez katalogu, albo id katalogu
+function getFolders() {
+  if (!Array.isArray(SET.folders)) SET.folders = [];
+  return SET.folders;
+}
+function folderNameById(fid) {
+  if (!fid) return '';
+  const f = getFolders().find(x => x.id === fid);
+  return f ? f.name : '';
+}
+async function createFolderDialog(autoSelect = true) {
+  const name = await ask('Nowy katalog', { msg: 'Nazwa katalogu (np. nazwa inwestycji, budowy albo „Archiwum”):', placeholder: 'np. Biurowiec Centrum' });
+  if (!name || !name.trim()) return null;
+  const f = { id: 'f_' + uid(), name: name.trim() };
+  getFolders().push(f);
+  saveSet();
+  if (autoSelect) activeFolder = f.id;
+  await renderHome();
+  toast('Utworzono katalog „' + f.name + '”');
+  return f;
+}
+async function manageFolderDialog(fid) {
+  const f = getFolders().find(x => x.id === fid);
+  if (!f) return;
+  const act = await choose('Katalog: ' + f.name, 'Usunięcie katalogu nie usuwa przeglądów — trafią z powrotem do „Bez katalogu”.', [
+    ['ren', 'Zmień nazwę katalogu', ''],
+    ['del', 'Usuń katalog', 'przeglądy zostaną zachowane']
+  ]);
+  if (act === 'ren') {
+    const nn = await ask('Nowa nazwa katalogu', { value: f.name });
+    if (nn && nn.trim()) { f.name = nn.trim(); saveSet(); renderHome(); toast('Zmieniono nazwę katalogu'); }
+  } else if (act === 'del') {
+    if (!await confirmDlg('Usunąć katalog „' + f.name + '”?', 'Przeglądy z tego katalogu NIE zostaną usunięte – pozostaną na liście jako „Bez katalogu”.', 'Usuń katalog')) return;
+    SET.folders = getFolders().filter(x => x.id !== fid);
+    saveSet();
+    const ps = await all('projects');
+    for (const p of ps) if (p.folderId === fid) { p.folderId = ''; await put('projects', p); }
+    if (activeFolder === fid) activeFolder = '';
+    await renderHome();
+    toast('Usunięto katalog');
+  }
+}
+async function moveProjectToFolder(pid) {
+  const p = await get('projects', pid); if (!p) return;
+  const folds = getFolders();
+  const opts = [['', 'Bez katalogu', 'widoczny na głównej liście']];
+  for (const f of folds) opts.push([f.id, '📁 ' + f.name, p.folderId === f.id ? 'obecny katalog' : '']);
+  opts.push(['__new__', '+ Utwórz nowy katalog i przenieś…', '']);
+  const sel = await choose('Przenieś do katalogu', p.name, opts);
+  if (sel == null) return;
+  let targetId = sel;
+  if (sel === '__new__') {
+    const nf = await createFolderDialog(false);
+    if (!nf) return;
+    targetId = nf.id;
+  }
+  p.folderId = targetId;
+  p.updated = Date.now();
+  await put('projects', p);
+  await renderHome();
+  toast(targetId ? 'Przeniesiono do: ' + folderNameById(targetId) : 'Przeniesiono do „Bez katalogu”');
+}
+
 async function renderHome() {
-  const ps = (await all('projects')).sort((a, b) => b.updated - a.updated);
+  const psAll = (await all('projects')).sort((a, b) => b.updated - a.updated);
+  const folds = getFolders();
+  const foldIds = new Set(folds.map(f => f.id));
+  if (activeFolder && activeFolder !== '__none__' && !foldIds.has(activeFolder)) activeFolder = '';
+
+  // pasek katalogów
+  const fbar = $('#folderBar');
+  if (fbar) {
+    const cntByF = {}; let uncat = 0;
+    for (const p of psAll) {
+      if (p.folderId && foldIds.has(p.folderId)) cntByF[p.folderId] = (cntByF[p.folderId] || 0) + 1;
+      else uncat++;
+    }
+    const btns = [`<button class="${activeFolder === '' ? 'on' : ''}" data-fid="">Wszystkie (${psAll.length})</button>`];
+    for (const f of folds) {
+      btns.push(`<button class="${activeFolder === f.id ? 'on' : ''}" data-fid="${esc(f.id)}">📁 ${esc(f.name)} (${cntByF[f.id] || 0})</button>`);
+    }
+    if (folds.length && uncat > 0) {
+      btns.push(`<button class="${activeFolder === '__none__' ? 'on' : ''}" data-fid="__none__">Bez katalogu (${uncat})</button>`);
+    }
+    btns.push(`<button class="f-add" data-fact="new">+ Katalog</button>`);
+    if (activeFolder && activeFolder !== '__none__') {
+      btns.push(`<button class="f-edit" data-fact="edit" title="Zmień nazwę lub usuń katalog">✏️</button>`);
+    }
+    fbar.innerHTML = btns.join('');
+    fbar.onclick = e => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.fact === 'new') { createFolderDialog(true); return; }
+      if (b.dataset.fact === 'edit') { manageFolderDialog(activeFolder); return; }
+      if (b.dataset.fid !== undefined) { activeFolder = b.dataset.fid; renderHome(); }
+    };
+  }
+
+  const ps = activeFolder === ''
+    ? psAll
+    : activeFolder === '__none__'
+      ? psAll.filter(p => !p.folderId || !foldIds.has(p.folderId))
+      : psAll.filter(p => p.folderId === activeFolder);
+
   const el = $('#projList');
   if (!ps.length) {
-    el.innerHTML = '<div class="card empty" style="grid-column:1/-1">Nie masz jeszcze żadnego przeglądu.<br>Utwórz nowy albo zaimportuj paczkę ZIP.</div>';
+    el.innerHTML = activeFolder
+      ? `<div class="card empty" style="grid-column:1/-1">Katalog „${esc(activeFolder === '__none__' ? 'Bez katalogu' : folderNameById(activeFolder))}” jest pusty.<br>Utwórz nowy przegląd albo użyj <b>⋯ → Przenieś do katalogu</b> na istniejącym raporcie.</div>`
+      : '<div class="card empty" style="grid-column:1/-1">Nie masz jeszcze żadnego przeglądu.<br>Utwórz nowy albo zaimportuj paczkę ZIP.</div>';
   } else {
     const allItems = await all('items');
     const counts = {}, doneCounts = {}, baseCounts = {};
@@ -251,6 +368,11 @@ async function renderHome() {
       const stale = !p.lastExport || p.lastExport < p.updated;
       const md = modeOf(p.type);
       const stripe = PROJ_STRIPE[p.type] || '#1D4ED8';
+      const fName = activeFolder === '' ? folderNameById(p.folderId) : '';
+      const fBadge = fName ? `<span class="badge fold">📁 ${esc(fName)}</span>` : '';
+      const cBadge = p.cloudFileId
+        ? ((!p.cloudSyncAt || p.updated > p.cloudSyncAt) ? '<span class="badge cloud-dirty">☁️ do wysłania</span>' : '<span class="badge cloud">☁️ w chmurze</span>')
+        : '';
       const typ = p.type === 'weryfikacja' ? `<span class="badge ver">Weryfikacja ${esc(rewTxt(p.rew))}</span>`
         : p.type === 'dokumentacja_ver' ? `<span class="badge docv">Weryfikacja projektu ${esc(rewTxt(p.rew))}</span>`
         : md.badge ? `<span class="badge" style="background:${md.badge[1]};color:${md.badge[2]}">${esc(md.badge[0])}</span>` : '';
@@ -262,11 +384,12 @@ async function renderHome() {
       }
       return `<div class="card proj" style="--stripe:${stripe}"><div class="grow" data-open="${esc(p.id)}"><b>${esc(p.name)}</b>
       <span class="muted">${counts[p.id] || 0} ${esc(md.items)} · ${esc(fmtDate(p.updated))}</span>
-      <div class="proj-meta">${typ}<span class="badge ${stale ? 'warn' : ''}">${p.lastExport ? (stale ? 'zmiany po eksporcie' : 'wyeksportowano') : 'bez eksportu'}</span></div>
+      <div class="proj-meta">${typ}${fBadge}${cBadge}<span class="badge ${stale ? 'warn' : ''}">${p.lastExport ? (stale ? 'zmiany po eksporcie' : 'wyeksportowano') : 'bez eksportu'}</span></div>
       ${progBar}</div>
       <button class="sm soft" data-menu="${esc(p.id)}" aria-label="Więcej" style="font-size:18px;min-width:38px">⋯</button></div>`;
     }).join('');
   }
+  if (typeof renderCloudSection === 'function') renderCloudSection(psAll);
   applyLayout();
 }
 
@@ -286,7 +409,11 @@ $('#projList').onclick = async e => {
 async function projMenu(pid) {
   const p = await get('projects', pid); if (!p) return;
   const n = (await byProj('items', pid)).length;
+  const fCur = folderNameById(p.folderId);
+  const canCloud = typeof cloudConfigured === 'function' && cloudConfigured();
   dlg(`<h3>${esc(p.name)}</h3><div class="menu">
+    ${canCloud ? `<button data-a="cloud">☁️ Wyślij na Dysk Google<span class="muted small">${p.cloudFileId ? 'zaktualizuj wersję w chmurze' : 'udostępnij na pozostałych urządzeniach'}</span></button>` : ''}
+    <button data-a="fold">📁 Przenieś do katalogu…<span class="muted small">${fCur ? 'obecnie: ' + esc(fCur) : 'obecnie: Bez katalogu'}</span></button>
     <button data-a="ren">Zmień nazwę</button>
     <button data-a="copy">Nowy przegląd z tych rzutów<span class="muted small">bez ${esc(modeOf(p.type).items)} – kolejna wizyta na obiekcie</span></button>
     ${n && (p.type === 'odbior' || !ALT_OTHER.includes(p.type)) ? `<button data-a="ver">${isDoc(p.type) ? 'Weryfikuj nową rewizję projektu' : 'Weryfikuj poprawki'}<span class="muted small">${isDoc(p.type) ? 'sprawdź ' + n + ' uwag po rewizji, podmień arkusze PDF, dodaj nowe uwagi' : p.type === 'odbior' ? 'sprawdź usunięcie uwag po odbiorze końcowym (pozycje OK przechodzą jako zamknięte)' : 'sprawdź usunięcie ' + n + ' usterek: statusy, zdjęcie PO, notatka'}</span></button>` : ''}
@@ -295,6 +422,8 @@ async function projMenu(pid) {
   $('#dClose').onclick = dlgClose;
   $('#dlgIn').onclick = async e => {
     const b = e.target.closest('[data-a]'); if (!b) return; const a = b.dataset.a; dlgClose();
+    if (a === 'cloud' && typeof cloudUploadProject === 'function') { cloudUploadProject(pid, false); return; }
+    if (a === 'fold') { moveProjectToFolder(pid); return; }
     if (a === 'ren') { const nn = await ask('Nazwa przeglądu', { value: p.name }); if (nn) { p.name = nn; p.updated = Date.now(); await put('projects', p); renderHome(); } }
     if (a === 'copy') copyFromPlans(pid);
     if (a === 'ver') makeVerification(pid);
@@ -318,7 +447,7 @@ async function makeVerification(srcId) {
     value: base + ' – weryfikacja ' + rewTxt(rew)
   });
   if (!name) return;
-  const p = { id: uid(), name, type: targetType, rew, baseName: base, created: Date.now(), updated: Date.now(), lastExport: 0, dane: daneKopia(src, true, docMode) };
+  const p = { id: uid(), name, type: targetType, folderId: src.folderId || '', rew, baseName: base, created: Date.now(), updated: Date.now(), lastExport: 0, dane: daneKopia(src, true, docMode) };
   dlg('<h3>Przygotowanie weryfikacji…</h3><div class="prog"><i id="pg"></i></div><p class="muted" id="pgT"></p>');
   try {
     p.photoObj = await kopiujBlob(src.photoObj);
@@ -360,7 +489,7 @@ async function copyFromPlans(srcId) {
   if (!pls.length) { await info('Brak rzutów', 'Ten przegląd nie ma rzutów do skopiowania.'); return; }
   const name = await ask('Nowy przegląd z rzutów', { msg: pls.length + ' rzut(y) z „' + src.name + '”. Usterki nie są kopiowane.', value: src.name.replace(/\s*\(import\)$/, '') + ' – ' + today() });
   if (!name) return;
-  const p = { id: uid(), name, type: src.type === 'weryfikacja' ? 'usterki' : src.type === 'dokumentacja_ver' ? 'dokumentacja' : (src.type || 'usterki'), created: Date.now(), updated: Date.now(), lastExport: 0, dane: daneKopia(src, false, isDoc(src.type)) };
+  const p = { id: uid(), name, type: src.type === 'weryfikacja' ? 'usterki' : src.type === 'dokumentacja_ver' ? 'dokumentacja' : (src.type || 'usterki'), folderId: src.folderId || '', created: Date.now(), updated: Date.now(), lastExport: 0, dane: daneKopia(src, false, isDoc(src.type)) };
   dlg('<h3>Kopiowanie rzutów…</h3><div class="prog"><i id="pg"></i></div><p class="muted" id="pgT"></p>');
   try {
     for (const pl of pls) if (!await getBlob(pl.blobId)) throw new Error('uszkodzony rzut „' + pl.name + '” w przeglądzie źródłowym – usuń go tam i dodaj ponownie');
@@ -401,13 +530,35 @@ async function deleteProject(pid) {
 }
 
 $('#bInstDef').onclick = () => { $('#sInst').value = DEF_INST.join('\n'); };
-$('#bSaveSet').onclick = () => {
-  const l = [...new Set($('#sInst').value.split('\n').map(s => s.trim()).filter(Boolean))];
-  SET.inst = l.length ? l : DEF_INST.slice();
+if ($('#bSaveParams')) $('#bSaveParams').onclick = () => {
   const px = parseInt($('#sPx').value, 10); SET.px = px >= 800 && px <= 4000 ? px : 1600;
   SET.pin = num($('#sPin').value, 30); applyPin();
-  saveSet(); toast('Zapisano ustawienia');
+  SET.defKat = $('#sDefKat') ? $('#sDefKat').value : '';
+  SET.defNorm = ($('#sDefNorm') && $('#sDefNorm').value === 'on') ? 'on' : 'off';
+  SET.autoCam = $('#sAutoCam') ? !!$('#sAutoCam').checked : false;
+  saveSet(); toast('Zapisano parametry zdjęć i zachowania');
 };
+if ($('#bSaveInst')) $('#bSaveInst').onclick = () => {
+  const l = [...new Set($('#sInst').value.split('\n').map(s => s.trim()).filter(Boolean))];
+  SET.inst = l.length ? l : DEF_INST.slice();
+  saveSet(); toast('Zapisano listę instalacji (' + SET.inst.length + ')');
+};
+if ($('#bCloudSave')) $('#bCloudSave').onclick = () => {
+  const c = cloudCfg();
+  c.url = ($('#sCloudUrl') ? $('#sCloudUrl').value.trim() : '');
+  c.token = ($('#sCloudTok') ? $('#sCloudTok').value.trim() : '');
+  c.auto = $('#sCloudAuto') ? !!$('#sCloudAuto').checked : true;
+  saveSet();
+  if (!c.url && !c.token) {
+    if ($('#cloudStat')) { $('#cloudStat').textContent = 'Wyłączono synchronizację z Dyskiem Google.'; $('#cloudStat').style.color = 'var(--mut)'; }
+    toast('Wyłączono synchronizację z chmurą');
+    return;
+  }
+  if (typeof cloudTestConnection === 'function') cloudTestConnection();
+};
+if ($('#bCloudMirrorSet')) $('#bCloudMirrorSet').onclick = () => { if (typeof cloudMirrorSync === 'function') cloudMirrorSync(); };
+if ($('#bCloudSyncLib')) $('#bCloudSyncLib').onclick = () => { if (typeof cloudSyncLibraryAndFolders === 'function') cloudSyncLibraryAndFolders(); };
+if ($('#bCloudHelp')) $('#bCloudHelp').onclick = () => { if (typeof showCloudHelpDialog === 'function') showCloudHelpDialog(); };
 $('#bBackupAll').onclick = () => exportFullBackup();
 $('#bRestoreAll').onclick = () => $('#fBackup').click();
 $('#fBackup').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (f) await importFullBackup(f); };
@@ -701,14 +852,29 @@ $('#board').addEventListener('click', async e => {
   if (x < 0 || x > 1 || y < 0 || y > 1) return;
   if (moveItem) {
     const it = ITEMS.find(i => i.id === moveItem); moveItem = null; hint('');
-    if (it) { it.planId = curPlan.id; it.x = x; it.y = y; it.updated = Date.now(); await put('items', it); await touch(); renderPins(); openItem(it.id); toast('Pinezka przesunięta'); }
+    if (it) {
+      const wantsCam = !!(SET.autoCam && !it.photo && !isDoc() && P && P.type !== 'pomiary');
+      it.planId = curPlan.id; it.x = x; it.y = y; it.updated = Date.now();
+      renderPins();
+      openItem(it.id);
+      if (wantsCam && $('#fCam')) $('#fCam').click();
+      await put('items', it); await touch();
+      toast('Pinezka ustawiona');
+    }
     return;
   }
   if (!addMode) return;
   if (isDoc() && docTool !== 'pin') return;
-  const it = await newItem(curPlan.id, x, y);
-  if (isDoc()) await autoCropItem(it, curPlan);
-  renderPins(); openItem(it.id);
+  // synchroniczne utworzenie obiektu + natychmiastowy .click() na aparacie (wymagane przez gest użytkownika w iOS Safari!)
+  const wantsCam = !!(SET.autoCam && !isDoc() && P && P.type !== 'pomiary');
+  const it = createItemObj(curPlan.id, x, y);
+  ITEMS.push(it);
+  renderPins();
+  openItem(it.id);
+  if (wantsCam && $('#fCam')) $('#fCam').click();
+  await put('items', it);
+  await touch();
+  if (isDoc()) { await autoCropItem(it, curPlan); if (editItem === it) openItem(it.id); }
 });
 function setAdd(on) {
   addMode = on; moveItem = null;
@@ -719,19 +885,23 @@ function setAdd(on) {
   if ($('#board')) $('#board').classList.toggle('drawing', !!(on && isDoc() && docTool !== 'pin'));
   if (!on) hint('');
   else if (isDoc()) hint(docAddHint());
-  else hint('Stuknij w rzut, aby postawić pinezkę');
+  else hint(SET.autoCam && P && P.type !== 'pomiary' ? 'Stuknij w rzut, aby postawić pinezkę i od razu uruchomić aparat' : 'Stuknij w rzut, aby postawić pinezkę');
 }
 $('#addHintX').onclick = () => { setAdd(false); toast('Anulowano'); };
 $('#bAdd').onclick = () => { if (!curPlan) { toast(isDoc() ? 'Najpierw dodaj PDF/arkusz albo użyj „+ Ogólna”' : 'Najpierw dodaj rzut albo użyj „+ Bez rzutu” na liście'); return; } setAdd(!addMode); };
 $('#bAddGen').onclick = async () => { setAdd(false); const it = await newItem(null, 0, 0); openItem(it.id); };
 
-async function newItem(planId, x, y) {
+function createItemObj(planId, x, y) {
   const nr = ITEMS.reduce((m, i) => Math.max(m, num(i.nr, 0)), 0) + 1;
   const last = ITEMS[ITEMS.length - 1];
   const f = isAlt() ? altDefaults(last, planId) : undefined;
-  const it = { id: uid(), projectId: P.id, nr, planId, x, y, inst: last ? last.inst : '', kat: isDoc() ? ((f && f.klasyf) || '') : '', opis: '',
+  const defK = (!isAlt() && !isVer() && SET.defKat && KATS.includes(SET.defKat)) ? SET.defKat : '';
+  return { id: uid(), projectId: P.id, nr, planId, x, y, inst: last ? last.inst : '', kat: isDoc() ? ((f && f.klasyf) || '') : defK, opis: '',
     photo: null, photoOrig: null, photoThumb: null, photo2: null, photoPo: null, photoPoThumb: null, photoAuto: false,
     origin: isVer() ? 'nowa' : undefined, status: '', statusDate: 0, note: '', f, created: Date.now(), updated: Date.now() };
+}
+async function newItem(planId, x, y) {
+  const it = createItemObj(planId, x, y);
   ITEMS.push(it); await put('items', it); await touch();
   syncLayoutPlanControls();
   return it;
@@ -1018,6 +1188,41 @@ function setVerTab(tab) {
 $('#vtPo').onclick = () => setVerTab('po');
 $('#vtPrzed').onclick = () => setVerTab('przed');
 
+function findPrevDupSource(curIt) {
+  if (!curIt || !P || P.type === 'pomiary') return null;
+  const cand = ITEMS.filter(x => x.id !== curIt.id && ((x.opis || '').trim() || x.inst || x.kat))
+    .sort((a, b) => (b.updated || b.created || 0) - (a.updated || a.created || 0));
+  return cand[0] || null;
+}
+function copyFieldsFromItem(dst, src) {
+  dst.opis = src.opis || '';
+  dst.inst = src.inst || '';
+  dst.kat = src.kat || '';
+  if (isAlt() && src.f) {
+    const sf = src.f, df = itF(dst);
+    if (sf.element) df.element = sf.element;
+    if (sf.wynik) df.wynik = sf.wynik;
+    if (sf.stan) df.stan = sf.stan;
+    if (sf.klasyf) df.klasyf = sf.klasyf;
+    if (sf.ilosc != null) df.ilosc = sf.ilosc;
+    if (sf.jm) df.jm = sf.jm;
+    if (sf.ref) df.ref = sf.ref;
+  }
+}
+function updateDupPrevBtn(it) {
+  const btn = $('#shDupPrev');
+  if (!btn) return;
+  const emptyOpis = !(it && (it.opis || '').trim());
+  const prev = (emptyOpis && !isBase(it)) ? findPrevDupSource(it) : null;
+  if (!prev) { btn.hidden = true; btn.dataset.src = ''; return; }
+  const sn = (prev.opis || prev.inst || (prev.f && prev.f.element) || '').trim();
+  const short = sn.length > 48 ? sn.slice(0, 48) + '…' : sn;
+  const tag = prev.kat ? ` (${prev.kat})` : '';
+  btn.textContent = `📋 Powiel z #${num(prev.nr, 0)}: „${short}”${tag}`;
+  btn.dataset.src = prev.id;
+  btn.hidden = false;
+}
+
 async function openItem(id) {
   const it = ITEMS.find(i => i.id === id); if (!it) return; editItem = it;
   const st = statOf(it), colMap = verColMap();
@@ -1045,6 +1250,8 @@ async function openItem(id) {
   fillInst(it.inst);
   $('#shOpis').value = it.opis || '';
   document.querySelectorAll('#shKat button').forEach(b => b.classList.toggle('on', b.dataset.k === it.kat));
+  updateDupPrevBtn(it);
+  if ($('#shDupNew')) $('#shDupNew').hidden = !!(P && P.type === 'pomiary') || (typeof isRdItem === 'function' && isRdItem(it));
   const pl = PLANS.find(p => p.id === it.planId);
   const shCnt = isDoc() && it.f && Array.isArray(it.f.shapes) ? it.f.shapes.length : 0;
   $('#shWhere').textContent = pl ? (isDoc() ? 'Arkusz: ' : 'Rzut: ') + pl.name + (shCnt ? ' (' + shCnt + ' zazn.)' : '') : (isDoc() ? 'Uwaga ogólna (bez arkusza)' : 'Bez pinezki na rzucie');
@@ -1117,7 +1324,7 @@ $('#shStat').onclick = e => {
   scheduleSave(it, true);
 };
 $('#shNote').addEventListener('input', () => { const it = editItem; if (!it) return; it.note = $('#shNote').value; scheduleSave(it); });
-$('#shOpis').addEventListener('input', () => { const it = editItem; if (!it) return; it.opis = $('#shOpis').value; scheduleSave(it); });
+$('#shOpis').addEventListener('input', () => { const it = editItem; if (!it) return; it.opis = $('#shOpis').value; if ($('#shDupPrev') && it.opis.trim()) $('#shDupPrev').hidden = true; scheduleSave(it); });
 $('#shInst').onchange = () => { if (!editItem) return; editItem.inst = $('#shInst').value; fillInst(editItem.inst); scheduleSave(editItem, true); };
 $('#shKat').onclick = e => { const b = e.target.closest('button'); if (!b || !editItem) return; editItem.kat = editItem.kat === b.dataset.k ? '' : b.dataset.k; document.querySelectorAll('#shKat button').forEach(x => x.classList.toggle('on', x.dataset.k === editItem.kat)); scheduleSave(editItem, true); };
 
@@ -1167,6 +1374,45 @@ $('#shMove').onclick = async () => {
   const pl = PLANS.find(p => p.id === it.planId); if (pl) curPlan = pl;
   await showPlan(true); moveItem = it.id;
   hint('Stuknij nowe miejsce pinezki ' + num(it.nr, 0) + (PLANS.length > 1 ? ' (inny rzut: menu u góry)' : ''));
+};
+if ($('#shDupPrev')) $('#shDupPrev').onclick = async () => {
+  const it = editItem; if (!it) return;
+  const src = ITEMS.find(x => x.id === $('#shDupPrev').dataset.src);
+  if (!src) return;
+  copyFieldsFromItem(it, src);
+  await saveItem(it);
+  renderAlt(it); if (isAlt()) setAltTitle(it);
+  fillInst(it.inst);
+  $('#shOpis').value = it.opis || '';
+  document.querySelectorAll('#shKat button').forEach(b => b.classList.toggle('on', b.dataset.k === it.kat));
+  $('#shDupPrev').hidden = true;
+  toast(`Skopiowano dane z #${num(src.nr, 0)} (bez zdjęcia)`);
+};
+if ($('#shDupNew')) $('#shDupNew').onclick = async () => {
+  const src = editItem; if (!src) return;
+  cancelPendingSave();
+  src.opis = $('#shOpis').value;
+  await saveItem(src);
+  const nit = createItemObj(src.planId || (curPlan ? curPlan.id : null), src.x || 0.5, src.y || 0.5);
+  copyFieldsFromItem(nit, src);
+  ITEMS.push(nit);
+  await put('items', nit);
+  await touch();
+  syncLayoutPlanControls();
+  editItem = null;
+  $('#sheet').classList.remove('on');
+  if (PLANS.length) {
+    const pl = PLANS.find(p => p.id === src.planId) || curPlan || PLANS[0];
+    if (pl) curPlan = pl;
+    await showPlan(true);
+    moveItem = nit.id;
+    hint(`Powielono #${num(src.nr, 0)} → stuknij w rzut, gdzie postawić #${num(nit.nr, 0)}`);
+    toast(`Utworzono #${num(nit.nr, 0)} – stuknij miejsce na rzucie`, 3000);
+  } else {
+    await renderList();
+    openItem(nit.id);
+    toast(`Powielono jako #${num(nit.nr, 0)} (bez zdjęcia)`);
+  }
 };
 $('#shDel').onclick = async () => {
   const it = editItem; if (!it) return;
@@ -1670,7 +1916,7 @@ $('#fZip').onchange = async e => {
     }
     pid = uid();
     const ptype = asVer ? (srcDoc ? 'dokumentacja_ver' : 'weryfikacja') : (isAnyVer(srcTyp) || ALT.includes(srcTyp) ? srcTyp : 'usterki');
-    const p = { id: pid, name: pname, type: ptype, rew: isAnyVer(ptype) ? rew : 0, baseName: base, created: Date.now(), updated: Date.now(), lastExport: j.szablon || asVer ? 0 : Date.now(),
+    const p = { id: pid, name: pname, type: ptype, folderId: (activeFolder && activeFolder !== '__none__') ? activeFolder : '', rew: isAnyVer(ptype) ? rew : 0, baseName: base, created: Date.now(), updated: Date.now(), lastExport: j.szablon || asVer ? 0 : Date.now(),
       dane: j.dane && typeof j.dane === 'object' ? (j.szablon ? daneKopia({ dane: j.dane }, false, srcDoc) : Object.assign({}, j.dane)) : {} };
     if (asVer) p.dane = daneKopia({ dane: p.dane }, true, srcDoc);
     if (j.obiekt && zip.file(String(j.obiekt))) p.photoObj = await putBlob(new Blob([await zip.file(String(j.obiekt)).async('blob')], { type: 'image/jpeg' }));
@@ -1737,11 +1983,17 @@ function mergeLib(rows) {
 // ===================================================================== biblioteka i instalacje z Excela
 $('#bBibl').onclick = () => biblDialog();
 function biblDialog() {
+  const canCloud = typeof cloudConfigured === 'function' && cloudConfigured();
   dlg(`<h3>Biblioteka opisów</h3><p class="muted small">Hasła z opisami do szybkiego wstawiania. Pliki z Excela (przycisk „Eksportuj bibliotekę do aplikacji”: biblioteka.tsv i instalacje.tsv) wczytasz poniżej – można zaznaczyć oba naraz. Twoje nowe hasła trafiają do Excela razem z paczką.</p>
   <div class="lib" style="max-height:44vh">${SET.bibl.map((b, i) => `<div><b>${esc(b.skrot)}</b>${esc(b.opis)}<br><button class="dang sm" data-rm="${i}" style="margin-top:6px">Usuń</button></div>`).join('') || '<div class="muted">Pusta.</div>'}</div>
-  <div class="row" style="margin-top:12px"><button class="grow soft" id="dImpLib">Wczytaj pliki z Excela (.tsv)</button><button class="soft" id="dClose">Zamknij</button></div>`);
+  <div class="row" style="margin-top:12px">
+    ${canCloud ? '<button class="pri grow sm" id="dCloudLib">☁️ Synchronizuj z Dyskiem</button>' : ''}
+    <button class="grow soft sm" id="dImpLib">Wczytaj z Excela (.tsv)</button>
+    <button class="soft sm" id="dClose">Zamknij</button>
+  </div>`);
   $('#dClose').onclick = () => { dlgClose(); if ($('#biblCnt')) $('#biblCnt').textContent = SET.bibl.length; };
   $('#dImpLib').onclick = () => $('#fLib').click();
+  if ($('#dCloudLib')) $('#dCloudLib').onclick = async () => { await cloudSyncLibraryAndFolders(); biblDialog(); };
   $('#dlgIn').onclick = async e => { const r = e.target.closest('[data-rm]'); if (r && await confirmDlg('Usunąć hasło?', SET.bibl[+r.dataset.rm].skrot, 'Usuń')) { SET.bibl.splice(+r.dataset.rm, 1); saveSet(); biblDialog(); } };
 }
 $('#fLib').onchange = async e => {
@@ -1784,6 +2036,9 @@ window.addEventListener('DOMContentLoaded', async () => {
   applyTheme();
   applyLayout();
   await renderHome();
+  if (typeof cloudConfigured === 'function' && cloudConfigured() && cloudCfg().auto !== false) {
+    cloudRefreshList(true);
+  }
   if ('serviceWorker' in navigator) {
     let hadCtrl = !!navigator.serviceWorker.controller;
     let reloaded = false;

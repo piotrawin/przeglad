@@ -152,9 +152,10 @@ async function exportFullBackup() {
       delete c.photoThumb; delete c.photoPoThumb;
       return c;
     });
-    // ustawienia BEZ klucza API!
+    // ustawienia BEZ klucza API i tokenu chmury!
     const safeSet = Object.assign({}, SET);
     delete safeSet.ai;
+    delete safeSet.cloud;
     const blobList = [...blobIds];
     let n = 0;
     for (const bid of blobList) {
@@ -275,6 +276,13 @@ async function importFullBackup(file) {
     // ustawienia + biblioteka + logo (bez nadpisywania klucza API!)
     if (data.settings && typeof data.settings === 'object') {
       const s = data.settings;
+      if (Array.isArray(s.folders)) {
+        if (!Array.isArray(SET.folders)) SET.folders = [];
+        for (const f of s.folders) {
+          if (!f || !f.id || !f.name) continue;
+          if (!SET.folders.some(x => x.id === f.id)) SET.folders.push({ id: f.id, name: f.name });
+        }
+      }
       if (Array.isArray(s.inst) && s.inst.length) SET.inst = [...new Set(SET.inst.concat(s.inst))];
       if (Array.isArray(s.bibl)) {
         for (const b of s.bibl) {
