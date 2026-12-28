@@ -370,9 +370,10 @@ async function renderHome() {
       const stripe = PROJ_STRIPE[p.type] || '#1D4ED8';
       const fName = activeFolder === '' ? folderNameById(p.folderId) : '';
       const fBadge = fName ? `<span class="badge fold">📁 ${esc(fName)}</span>` : '';
-      const cBadge = p.cloudFileId
-        ? ((!p.cloudSyncAt || p.updated > p.cloudSyncAt) ? '<span class="badge cloud-dirty">☁️ do wysłania</span>' : '<span class="badge cloud">☁️ w chmurze</span>')
-        : '';
+      const hasCloud = typeof cloudConfigured === 'function' && cloudConfigured();
+      const statusBadge = hasCloud && typeof localCloudBadgeHtml === 'function'
+        ? localCloudBadgeHtml(p)
+        : `<span class="badge ${stale ? 'warn' : ''}">${p.lastExport ? (stale ? 'zmiany po eksporcie' : 'wyeksportowano') : 'bez eksportu'}</span>`;
       const typ = p.type === 'weryfikacja' ? `<span class="badge ver">Weryfikacja ${esc(rewTxt(p.rew))}</span>`
         : p.type === 'dokumentacja_ver' ? `<span class="badge docv">Weryfikacja projektu ${esc(rewTxt(p.rew))}</span>`
         : md.badge ? `<span class="badge" style="background:${md.badge[1]};color:${md.badge[2]}">${esc(md.badge[0])}</span>` : '';
@@ -384,7 +385,7 @@ async function renderHome() {
       }
       return `<div class="card proj" style="--stripe:${stripe}"><div class="grow" data-open="${esc(p.id)}"><b>${esc(p.name)}</b>
       <span class="muted">${counts[p.id] || 0} ${esc(md.items)} · ${esc(fmtDate(p.updated))}</span>
-      <div class="proj-meta">${typ}${fBadge}${cBadge}<span class="badge ${stale ? 'warn' : ''}">${p.lastExport ? (stale ? 'zmiany po eksporcie' : 'wyeksportowano') : 'bez eksportu'}</span></div>
+      <div class="proj-meta">${typ}${fBadge}${statusBadge}</div>
       ${progBar}</div>
       <button class="sm soft" data-menu="${esc(p.id)}" aria-label="Więcej" style="font-size:18px;min-width:38px">⋯</button></div>`;
     }).join('');

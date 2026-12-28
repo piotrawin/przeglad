@@ -249,7 +249,7 @@ async function importCloudZip(blob, entry, existingLocal) {
     if (existingLocal.photoObj) await delBlob(existingLocal.photoObj);
   }
 
-  const syncTs = Math.max(num(j.zaktualizowano, 0), num(entry.updated, 0), Date.now());
+  const syncTs = num(entry.updated, 0) || num(j.zaktualizowano, 0) || Date.now();
   const pObj = {
     id: pid,
     cloudId,
@@ -388,15 +388,17 @@ async function cloudUploadProject(pid, quiet = false) {
       }
     });
     const entry = res.entry || {};
+    const upTs = built.proj.updated || Date.now();
     built.proj.cloudId = built.cloudId;
     built.proj.cloudFileId = entry.fileId || built.proj.cloudFileId;
-    built.proj.cloudSyncAt = built.proj.updated || Date.now();
-    built.proj.lastExport = Date.now();
+    built.proj.cloudSyncAt = upTs;
+    built.proj.updated = upTs;
+    built.proj.lastExport = upTs;
     await put('projects', built.proj);
     if (P && P.id === built.proj.id) Object.assign(P, built.proj);
     if (Array.isArray(res.projects)) {
       const old = readCloudCache();
-      saveCloudCache({ folderName: (old && old.folderName) || 'Dysk Google', projects: res.projects, fetchedAt: Date.now() });
+      saveCloudCache({ folderName: (old && old.folderName) || 'Dysk Google', subfolders: res.subfolders || (old && old.subfolders) || [], projects: res.projects, fetchedAt: Date.now() });
     }
     if (!quiet) {
       dlgClose();
@@ -414,10 +416,10 @@ async function cloudUploadProject(pid, quiet = false) {
 async function cloudDownloadProject(entry) {
   const locals = await all('projects');
   const existing = locals.find(p => (p.cloudId && p.cloudId === entry.cloudId) || (p.cloudFileId && p.cloudFileId === entry.fileId));
-  if (existing && existing.updated > (entry.updated || 0) + 2000) {
+  if (existing && isLocalDirty(existing)) {
     const ok = await confirmDlg(
-      'Nowsza wersja na tym urządzeniu!',
-      `Raport „${existing.name}” ma na tym urządzeniu nowsze zmiany niż w chmurze. Czy na pewno nadpisać go starszą wersją z Dysku Google?`,
+      'Niewysłane zmiany na tym urządzeniu!',
+      `Raport „${existing.name}” był edytowany na tym urządzeniu i nie został jeszcze wysłany. Czy na pewno nadpisać go wersją z Dysku Google?`,
       'Nadpisz z chmury'
     );
     if (!ok) return;
@@ -517,6 +519,34 @@ async function cloudDeleteRemote(entry) {
   }
 }
 
+// Jednolita, odporna na różnice zegarów ocena stanu synchronizacji (po fileId + lokalnej edycji!)
+function isLocalDirty(p) {
+  if (!p) return false;
+  if (!p.cloudFileId || !p.cloudSyncAt) return true;
+  return (p.updated || 0) > (p.cloudSyncAt || 0);
+}
+function findCloudEntryForLocal(p, cloudProjects) {
+  if (!p || !Array.isArray(cloudProjects)) return null;
+  return cloudProjects.find(e => (p.cloudId && e.cloudId === p.cloudId) || (p.cloudFileId && e.fileId === p.cloudFileId)) || null;
+}
+// Zwraca: 'ok' (zielony: Aktualny) | 'pull' (czerwony: Nieaktualny – pobierz) | 'push' (czerwony: Nieaktualny – wyślij)
+function cloudSyncState(loc, entry) {
+  if (!loc) return 'pull';
+  if (!entry) return isLocalDirty(loc) ? 'push' : 'pull';
+  if (loc.cloudFileId !== entry.fileId) return 'pull';
+  if (isLocalDirty(loc)) return 'push';
+  return 'ok';
+}
+function localCloudBadgeHtml(p) {
+  const cache = readCloudCache();
+  const list = (cache && Array.isArray(cache.projects)) ? cache.projects : [];
+  const entry = findCloudEntryForLocal(p, list);
+  const st = entry ? cloudSyncState(p, entry) : (isLocalDirty(p) ? 'push' : 'ok');
+  return st === 'ok'
+    ? '<span class="badge sync-ok">✓ Aktualny</span>'
+    : '<span class="badge sync-bad">● Nieaktualny</span>';
+}
+
 // ====================================================================== Renderowanie 2. sekcji na ekranie głównym („Dysk Google (chmura)”)
 function renderCloudSection(localProjects) {
   const sec = $('#cloudSection');
@@ -541,7 +571,7 @@ function renderCloudSection(localProjects) {
     : actName
       ? listAll.filter(e => String(e.folderName || '').toLowerCase() === actName)
       : listAll;
-  const dirtyCnt = localProjects.filter(p => !p.cloudSyncAt || p.updated > p.cloudSyncAt).length;
+  const dirtyCnt = localProjects.filter(p => isLocalDirty(p)).length;
   const subTxt = cache && cache.fetchedAt
     ? `${cache.folderName || 'Dysk Google'} · odświeżono ${fmtDate(cache.fetchedAt)}`
     : 'Kliknij „Odśwież”, aby pobrać listę aktywnych raportów z Twojego folderu na Dysku Google';
@@ -553,20 +583,15 @@ function renderCloudSection(localProjects) {
         const md = modeOf(entry.type);
         const stripe = PROJ_STRIPE[entry.type] || '#0284C7';
         const mb = entry.size ? (entry.size / 1048576).toFixed(1).replace('.', ',') + ' MB' : '';
-        let stBadge = '<span class="badge cloud-new">☁️ tylko w chmurze</span>';
-        let actBtn = `<button class="sm pri" data-cdl="${esc(entry.fileId)}">⬇️ Pobierz</button>`;
-        if (loc) {
-          if (loc.updated > (entry.updated || 0) + 2000) {
-            stBadge = '<span class="badge cloud-dirty">↑ nowszy tutaj</span>';
-            actBtn = `<button class="sm pri" data-cup="${esc(loc.id)}">⬆️ Wyślij</button>`;
-          } else if ((entry.updated || 0) > (loc.cloudSyncAt || loc.updated || 0) + 2000) {
-            stBadge = '<span class="badge warn">↓ aktualizacja w chmurze</span>';
-            actBtn = `<button class="sm pri" data-cdl="${esc(entry.fileId)}">⬇️ Aktualizuj</button>`;
-          } else {
-            stBadge = '<span class="badge cloud">✓ zsynchronizowany</span>';
-            actBtn = `<button class="sm soft" data-copen="${esc(loc.id)}">Otwórz</button>`;
-          }
-        }
+        const st = cloudSyncState(loc, entry);
+        const stBadge = st === 'ok'
+          ? '<span class="badge sync-ok">✓ Aktualny</span>'
+          : '<span class="badge sync-bad">● Nieaktualny</span>';
+        const actBtn = st === 'ok'
+          ? `<button class="sm soft" data-copen="${esc(loc.id)}">Otwórz</button>`
+          : st === 'push'
+            ? `<button class="sm pri" data-cup="${esc(loc.id)}">⬆️ Wyślij</button>`
+            : `<button class="sm pri" data-cdl="${esc(entry.fileId)}">⬇️ Pobierz</button>`;
         const fBadge = entry.folderName ? `<span class="badge fold">📁 ${esc(entry.folderName)}</span>` : '';
         const metaInfo = [
           entry.itemsCount != null ? `${entry.itemsCount} ${md.items}` : '',
@@ -705,7 +730,7 @@ function computeMirrorPlan(localProjects, localFolders, cloudProjects, cloudSubf
   for (const p of localProjects) {
     const inCloud = findCloud(p);
     if (inCloud) continue;
-    const syncedClean = !!(p.cloudFileId && (!p.updated || !p.cloudSyncAt || p.updated <= p.cloudSyncAt + 2000));
+    const syncedClean = !!(p.cloudFileId && !isLocalDirty(p));
     if (syncedClean) toRemoveSafe.push(p);
     else protectedLocal.push(p);
   }
@@ -714,7 +739,7 @@ function computeMirrorPlan(localProjects, localFolders, cloudProjects, cloudSubf
   for (const e of cloudProjects) {
     const loc = findLocal(e);
     if (!loc) toDownload.push({ entry: e, existing: null, kind: 'new' });
-    else if ((e.updated || 0) > (loc.cloudSyncAt || loc.updated || 0) + 2000) {
+    else if (loc.cloudFileId !== e.fileId) {
       toDownload.push({ entry: e, existing: loc, kind: 'update' });
     }
   }
